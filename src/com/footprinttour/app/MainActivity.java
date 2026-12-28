@@ -64,7 +64,8 @@ public class MainActivity extends Activity {
     private static final String KEY_ROOT = "root_system";
     private static final String KEY_ASKED_PERM = "asked_permissions_v2";
     private static final int REQUEST_PERMISSIONS = 100;
-    private static final int PAGE_SIZE = 40;
+    /** Keep the browsable list compact so it never pushes the tour controls several screens away. */
+    private static final int PAGE_SIZE = 8;
     private static final int[] DWELL_PRESETS = {10, 20, 30, 60, 120, 300, 600, 1800, 3600};
 
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
@@ -380,8 +381,9 @@ public class MainActivity extends Activity {
 
         content.addView(buildHero());
         content.addView(buildStatusCard(), topLp(dp(14)));
-        content.addView(buildCitiesCard(), topLp(dp(14)));
         content.addView(buildDwellCard(), topLp(dp(14)));
+        content.addView(buildCitiesCard(), topLp(dp(14)));
+        content.addView(buildPlanCard(), topLp(dp(14)));
         content.addView(buildUpdateCard(), topLp(dp(14)));
 
         TextView footer = text(
@@ -498,7 +500,7 @@ public class MainActivity extends Activity {
 
     private View buildCitiesCard() {
         LinearLayout card = card();
-        TextView label = text(t("01  ·  选择巡游地点", "01  ·  CHOOSE PLACES"), 12f, COLOR_TEAL, true);
+        TextView label = text(t("02  ·  选择巡游地点", "02  ·  CHOOSE PLACES"), 12f, COLOR_TEAL, true);
         label.setLetterSpacing(0.06f);
         card.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
         card.addView(text(t("搜索世界，或按大洲、国家挑选", "Search the world, or pick a continent or country"), 20f, COLOR_INK, true), topLp(dp(5)));
@@ -744,7 +746,7 @@ public class MainActivity extends Activity {
 
     private View buildDwellCard() {
         LinearLayout card = card();
-        TextView label = text(t("02  ·  停留时间", "02  ·  TIME AT EACH STOP"), 12f, COLOR_TEAL, true);
+        TextView label = text(t("01  ·  停留时间", "01  ·  TIME AT EACH STOP"), 12f, COLOR_TEAL, true);
         label.setLetterSpacing(0.06f);
         card.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
         dwellValue = text(dwellSummary(dwellSec), 22f, COLOR_INK, true);
@@ -845,8 +847,8 @@ public class MainActivity extends Activity {
         }
         updateDwellPresetUi();
 
-        TextView hint = text(t("直接输入 3–3600 秒，或点 − / + 每次调 10 秒；也可以点上方快捷时长一键选择。路线按勾选先后出发；每一站多停留一会儿，通常比匆匆切过更容易被地图识别。",
-                "Enter 3–3600 seconds, or use − / + to change it by 10 seconds. The quick presets above set a longer stop in one tap. The route follows the order in which you selected places. Staying longer at each stop usually gives a map more time to register it than passing through in a hurry."), 12f, COLOR_MUTED, false);
+        TextView hint = text(t("直接输入 3–3600 秒，或点 − / + 每次调 10 秒；也可以点下方快捷时长一键选择。路线按勾选先后出发；每一站多停留一会儿，通常比匆匆切过更容易被地图识别。",
+                "Enter 3–3600 seconds, or use − / + to change it by 10 seconds. The quick presets below set a longer stop in one tap. The route follows the order in which you selected places. Staying longer at each stop usually gives a map more time to register it than passing through in a hurry."), 12f, COLOR_MUTED, false);
         hint.setLineSpacing(dp(2), 1.12f);
         card.addView(hint, topLp(dp(10)));
 
@@ -870,15 +872,21 @@ public class MainActivity extends Activity {
         rootHint.setLineSpacing(dp(2), 1.12f);
         card.addView(rootHint, topLp(dp(2)));
 
-        View divider = new View(this);
-        divider.setBackgroundColor(COLOR_BORDER);
-        card.addView(divider, topLpHeight(dp(14), dp(1)));
+        return card;
+    }
 
-        selectionSummary = text(t("已选 0 个地点", "0 places selected"), 17f, COLOR_INK, true);
-        card.addView(selectionSummary, topLp(dp(12)));
+    /** The review card follows the picks; timing stays above the list and is always easy to reach. */
+    private View buildPlanCard() {
+        LinearLayout card = card();
+        TextView label = text(t("03  ·  行程预览", "03  ·  TOUR SUMMARY"), 12f, COLOR_TEAL, true);
+        label.setLetterSpacing(0.06f);
+        card.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        selectionSummary = text(t("已选 0 个地点", "0 places selected"), 20f, COLOR_INK, true);
+        card.addView(selectionSummary, topLp(dp(7)));
         planText = text("", 14f, COLOR_TEAL_DARK, true);
-        planText.setLineSpacing(dp(2), 1.12f);
-        card.addView(planText, topLp(dp(5)));
+        planText.setLineSpacing(dp(2), 1.15f);
+        card.addView(planText, topLp(dp(7)));
         return card;
     }
 

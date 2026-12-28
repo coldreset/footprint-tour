@@ -1,9 +1,9 @@
 {
-  "versionCode": 6,
-  "versionName": "2.2.0",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.0/FootprintTour-v2.2.0.apk",
-  "sha256": "01a35a057a595c46eb1ce8013ea9513bb2c959b58c51f44b751769252989ff0b",
+  "versionCode": 7,
+  "versionName": "2.2.1",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.1/FootprintTour-v2.2.1.apk",
+  "sha256": "a7b8a232be7f739b1991fe72f8af28c14b2055b472aa5cc61c441a4ff7fb2e1e",
   "size": 6349580,
   "minSdk": 26,
-  "notes": "新增应用内更新：启动时检查 GitHub 正式版，确认后下载，并校验大小、SHA-256、包名、版本与开发者签名，再交给系统安装。保留离线选城与巡游；本版仍需手动安装，后续版本可在应用内更新。"
+  "notes": "调整主界面：每站停留时间移到地点列表上方，并新增独立的行程预览卡片；选择全部或某个大洲后，不用再翻越长名单就能调整秒数。地点列表改为每页最多 8 条，浏览更紧凑。保留原有选城、巡游和以后的应用内更新方式。"
 }

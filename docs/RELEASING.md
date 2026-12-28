@@ -5,7 +5,7 @@
 ## 发布后续版本
 
 1. 增加 `AndroidManifest.xml` 或构建参数中的 `versionCode` / `versionName`，并保持正式版签名密钥不变。每次发布都必须使用比历史正式版更大的 `versionCode`。
-2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.0 相同的发布证书签名，不能换成贡献者临时生成的证书。
+2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.1 相同的发布证书签名，不能换成贡献者临时生成的证书。
 3. 更新仓库根目录的 `update.json`：
    - `versionCode`：新的整数版本号；
    - `versionName`：与 APK 一致；
@@ -19,9 +19,9 @@
 
    ```json
    {
-     "versionCode": 7,
-     "versionName": "2.2.1",
-     "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.1/FootprintTour-v2.2.1.apk",
+     "versionCode": 8,
+     "versionName": "2.2.2",
+     "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.2/FootprintTour-v2.2.2.apk",
      "sha256": "<64-char lowercase sha256>",
      "size": 0,
      "minSdk": 26,
