@@ -5,7 +5,7 @@
 ## 发布后续版本
 
 1. 增加 `AndroidManifest.xml` 或构建参数中的 `versionCode` / `versionName`，并保持正式版签名密钥不变。每次发布都必须使用比历史正式版更大的 `versionCode`。
-2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.3 相同的发布证书签名，不能换成贡献者临时生成的证书。
+2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.4 相同的发布证书签名，不能换成贡献者临时生成的证书。
 3. 更新仓库根目录的 `update.json`：
    - `versionCode`：新的整数版本号；
    - `versionName`：与 APK 一致；
@@ -20,12 +20,12 @@
 
    ```json
    {
-      "versionCode": 10,
-      "versionName": "2.2.4",
-      "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.4/FootprintTour-v2.2.4.apk",
+      "versionCode": 11,
+      "versionName": "2.2.5",
+      "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.5/FootprintTour-v2.2.5.apk",
       "apkMirrors": [
-        "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.4/dist/FootprintTour-v2.2.4.apk",
-        "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.4/dist/FootprintTour-v2.2.4.apk"
+        "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.5/dist/FootprintTour-v2.2.5.apk",
+        "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.5/dist/FootprintTour-v2.2.5.apk"
      ],
      "sha256": "<64-char lowercase sha256>",
      "size": 0,
@@ -37,7 +37,7 @@
 4. 提交并推送源码、创建与版本同名的 tag，再创建正式 Release（不要设为 prerelease 或 draft），同时上传 APK、源码包、`SHA256SUMS.txt` 和 `update.json`。确认 Release 的 `browser_download_url` 与清单的 `apkUrl` 完全一致；备用线路指向的 tag 文件和 Release 附件必须是同一字节内容。
 5. 确认 `update.json` 的版本号高于所有已发布正式版，并确认 `latest/download/update.json` 返回的是新清单。`latest` 地址只指向 GitHub 判定的最新正式 Release；否则应用只会显示「已是最新版本」。
 6. 在 Android 真机上走一遍：检查更新 → 用户确认 → 下载与校验 → 系统安装界面 → 覆盖升级后数据仍保留。发布前同时从公开地址下载 APK 和 `SHA256SUMS.txt`，复核大小、哈希、签名证书与版本号。
-7. `v2.2.1` 及更早版本的更新器不支持续传和 `apkMirrors`。跨越这一代时说明需要手动覆盖安装一次；从 `v2.2.2` 起可验证断网后恢复、单线路失败时续传成功。
+7. `v2.2.1` 及更早版本不支持续传与 `apkMirrors`；`v2.2.3` 及更早版本在提交系统安装时仍持有输出流，会报 `Files still open`。这些版本都需要手动覆盖安装一次 `v2.2.4`。`PackageInstallFlowTest` 约束先关闭输入、输出流再提交的顺序；下载与安装仍须按第 6 步在真机验证。
 
 检查更新使用独立的短超时：自动检查 10 秒、手动检查 20 秒，超时后恢复按钮并提示，迟到的网络回调不得再修改界面。下载经用户确认后可以使用较长的传输等待与重试；发版后不要仅凭编译通过就声称真机更新流程验证完成，仍应按第 6 步实际测试。
 

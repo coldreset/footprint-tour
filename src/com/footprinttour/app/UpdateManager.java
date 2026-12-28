@@ -362,19 +362,34 @@ final class UpdateManager {
         params.setSize(apk.length());
         int sessionId = installer.createSession(params);
         boolean committed = false;
-        try (PackageInstaller.Session session = installer.openSession(sessionId);
-             InputStream in = new FileInputStream(apk);
-             OutputStream out = session.openWrite("base.apk", 0L, apk.length())) {
-            byte[] buffer = new byte[65536];
-            int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            out.flush();
-            session.fsync(out);
+        try (PackageInstaller.Session session = installer.openSession(sessionId)) {
             Intent status = new Intent(ACTION_INSTALL_STATUS).setPackage(activity.getPackageName());
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
             PendingIntent pending = PendingIntent.getBroadcast(activity, sessionId, status, flags);
-            session.commit(pending.getIntentSender());
+            // PackageInstallFlow closes the APK input and session output streams before
+            // commit(); otherwise Android rejects the session with "Files still open".
+            PackageInstallFlow.writeAndCommit(new FileInputStream(apk), new PackageInstallFlow.WritableSession() {
+                @Override
+                public OutputStream openWrite(String name, long offset, long length) throws IOException {
+                    return session.openWrite(name, offset, length);
+                }
+
+                @Override
+                public void fsync(OutputStream out) throws IOException {
+                    session.fsync(out);
+                }
+
+                @Override
+                public void commit() throws IOException {
+                    session.commit(pending.getIntentSender());
+                }
+
+                @Override
+                public void abandon() {
+                    try { installer.abandonSession(sessionId); } catch (RuntimeException ignored) { }
+                }
+            }, "base.apk", apk.length());
             committed = true;
         } finally {
             if (!committed) {

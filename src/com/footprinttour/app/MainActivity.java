@@ -153,7 +153,9 @@ public class MainActivity extends Activity {
                 setUpdateStatus(t("更新安装完成，正在重新启动应用…", "Update installed. Restarting the app…"), false);
             } else {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                setUpdateStatus(t("系统未完成更新安装：", "The system did not install the update: ") + (msg == null ? "status " + status : msg), true);
+                String reason = msg == null ? "status " + status : msg;
+                setUpdateStatus(t("系统未完成更新安装：", "The system did not install the update: ") + reason
+                        + t("。如反复失败，请从发布页手动下载最新 APK 覆盖安装。", ". If it keeps failing, download the latest APK from the release page and install it manually."), true);
             }
         }
     };

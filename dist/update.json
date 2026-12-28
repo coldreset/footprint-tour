@@ -1,13 +1,13 @@
 {
-  "versionCode": 9,
-  "versionName": "2.2.3",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.3/FootprintTour-v2.2.3.apk",
+  "versionCode": 10,
+  "versionName": "2.2.4",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.4/FootprintTour-v2.2.4.apk",
   "apkMirrors": [
-    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.3/dist/FootprintTour-v2.2.3.apk",
-    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.3/dist/FootprintTour-v2.2.3.apk"
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.4/dist/FootprintTour-v2.2.4.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.4/dist/FootprintTour-v2.2.4.apk"
   ],
-  "sha256": "05a3d73ad57a10bee20e1ed56a6547ff8e1e6fd4fe05a7b996e3e5774fffe64b",
-  "size": 6353676,
+  "sha256": "a9ac1f0e823bd17f708ed26d62712564af8541c9f07fe804d81869c8fa07fe83",
+  "size": 6353678,
   "minSdk": 26,
-  "notes": "修复更新卡片状态与等待问题：启动自动检查最多等待 10 秒，手动检查最多等待 20 秒，超时自动恢复并提示；按钮分别显示正在检查、正在下载、正在校验，不再把检查写成正在更新。保留断点续传、自动重试与备用线路，仍会校验大小、SHA-256、包名、版本与开发者签名后交给系统安装。v2.2.2 可直接在应用内升级。"
+  "notes": "修复系统安装阶段报 Files still open 的问题：先关闭安装会话的读写流，再提交安装。v2.2.3 及更早版本遇到此错误时，请手动下载并安装 v2.2.4 一次；之后的版本可继续使用应用内更新。保留状态显示、超时恢复、断点续传、自动重试和备用线路。"
 }
