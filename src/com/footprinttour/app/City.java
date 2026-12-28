@@ -39,6 +39,17 @@ public final class City {
         return !nameZh.isEmpty();
     }
 
+    /** Add search-only spellings such as pinyin, initials or former names. */
+    public void appendSearchAliases(String extra) {
+        if (extra == null || extra.trim().isEmpty()) return;
+        int separator = searchText.indexOf('|');
+        String spaced = separator >= 0 ? searchText.substring(0, separator) : searchText;
+        String normalized = TourMath.normalizeSearch(extra.replace('|', ' '));
+        if (normalized.isEmpty()) return;
+        spaced = spaced + " " + normalized;
+        searchText = spaced + "|" + spaced.replace(" ", "");
+    }
+
     /** 载入时还原旧版落点；只改坐标和本地显示名，不改动离线资产。 */
     void applyLegacy(String replacementName, double legacyLat, double legacyLng, String extraAlias) {
         if (replacementName != null && !replacementName.isEmpty() && !replacementName.equals(nameZh)) {

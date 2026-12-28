@@ -5,10 +5,13 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.AppOpsManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -53,11 +56,16 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import org.json.JSONObject;
 
 /** 离线全球城市模拟定位：纯 Android Framework 实现，无第三方运行库。 */
 public class MainActivity extends Activity {
@@ -66,6 +74,19 @@ public class MainActivity extends Activity {
     private static final String KEY_ROOT = "root_system";
     private static final String KEY_SMART_ROUTE = "smart_route";
     private static final String KEY_ASKED_PERM = "asked_permissions_v2";
+    private static final String KEY_LEAD = "lead_seconds";
+    private static final String KEY_END_MODE = "end_mode";
+    private static final String KEY_TRAVEL_MODE = "travel_mode";
+    private static final String KEY_SPEED = "speed_kmh";
+    private static final String KEY_REMEMBER = "remember_route";
+    private static final String KEY_APPEARANCE = "appearance";
+    private static final String KEY_SAVED_PLANS = "saved_plans";
+    private static final String KEY_STOP_DWELLS = "stop_dwells";
+    private static final int[] LEAD_OPTIONS = {0, 3, 5, 10, 30};
+    private static final String[] APPEARANCE_OPTIONS = {"system", "light", "dark"};
+    private static final int[] SPEED_OPTIONS = {
+            TravelPath.WALK_KMH, TravelPath.CYCLE_KMH, TravelPath.DRIVE_KMH, TravelPath.FLIGHT_KMH
+    };
     private static final int REQUEST_PERMISSIONS = 100;
     /** Keep the browsable list compact so it never pushes the tour controls several screens away. */
     private static final int PAGE_SIZE = 8;
@@ -74,19 +95,34 @@ public class MainActivity extends Activity {
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
 
-    private static final int COLOR_BG = 0xFFF4F1EA;
-    private static final int COLOR_CARD = 0xFFFFFFFF;
-    private static final int COLOR_INK = 0xFF132B2A;
-    private static final int COLOR_MUTED = 0xFF667875;
-    private static final int COLOR_TEAL = 0xFF0E7C66;
-    private static final int COLOR_TEAL_DARK = 0xFF0A5F50;
-    private static final int COLOR_TEAL_SOFT = 0xFFE3F1EC;
-    private static final int COLOR_BORDER = 0xFFE5E1D8;
-    private static final int COLOR_INPUT = 0xFFF3F0E8;
-    private static final int COLOR_ERROR = 0xFFB42318;
-    private static final int COLOR_WARN = 0xFF8A5600;
-    private static final int COLOR_SUBTLE = 0xFF9AA6A1;
-    private static final int COLOR_WHITE = 0xFFFFFFFF;
+    private static int COLOR_BG = 0xFFF4F1EA;
+    private static int COLOR_CARD = 0xFFFFFFFF;
+    private static int COLOR_INK = 0xFF132B2A;
+    private static int COLOR_MUTED = 0xFF667875;
+    private static int COLOR_TEAL = 0xFF0E7C66;
+    private static int COLOR_TEAL_DARK = 0xFF0A5F50;
+    private static int COLOR_TEAL_SOFT = 0xFFE3F1EC;
+    private static int COLOR_BORDER = 0xFFE5E1D8;
+    private static int COLOR_INPUT = 0xFFF3F0E8;
+    private static int COLOR_ERROR = 0xFFB42318;
+    private static int COLOR_WARN = 0xFF8A5600;
+    private static int COLOR_SUBTLE = 0xFF9AA6A1;
+    private static int COLOR_WHITE = 0xFFFFFFFF;
+    private static boolean darkPalette = false;
+
+    /** Keeps an unsaved selection across a same-process UI recreation (theme or rotation). */
+    private static final class DraftState {
+        final BitSet selected;
+        final LinkedHashSet<Integer> order;
+        final String planName;
+
+        DraftState(BitSet selected, LinkedHashSet<Integer> order, String planName) {
+            this.selected = (BitSet) selected.clone();
+            this.order = new LinkedHashSet<>(order);
+            this.planName = planName == null ? "" : planName;
+        }
+    }
+    private static DraftState pendingDraft;
 
     private static final int STYLE_PRIMARY = 0;
     private static final int STYLE_OUTLINE = 1;
@@ -114,6 +150,15 @@ public class MainActivity extends Activity {
     private boolean useRootMode = false;
     /** 默认延续早期版本：从最近位置出发，每次去最近的下一站。 */
     private boolean smartRoute = true;
+    private int leadSec = 0;
+    private int endMode = TourService.END_RESTORE;
+    private int travelMode = TourService.TRAVEL_ORBIT;
+    private int speedKmh = TourService.DEFAULT_SPEED_KMH;
+    private boolean rememberRoute = false;
+    private String appearance = "system";
+    private final Map<String, Integer> stopDwells = new HashMap<>();
+    private final List<TourPlanCodec.Plan> savedPlans = new ArrayList<>();
+    private String currentPlanName = "";
     private int region = CityCatalog.REGION_ALL;
     private String selectedCountry = "";
     private String query = "";
@@ -135,8 +180,20 @@ public class MainActivity extends Activity {
     private CheckBox rootCheck;
     private CheckBox smartRouteCheck;
     private List<Integer> routeOrderCache;
+    private long routeTotalSecCache = -1L;
     private ProgressBar progressBar;
-    private Button startBtn, pauseBtn, stopBtn;
+    private Button startBtn, pauseBtn, stopBtn, nextStopBtn, replayBtn, resumeBtn;
+    private final Button[] leadButtons = new Button[LEAD_OPTIONS.length];
+    private final Button[] endButtons = new Button[3];
+    private final Button[] travelButtons = new Button[2];
+    private final Button[] speedButtons = new Button[SPEED_OPTIONS.length];
+    private final Button[] appearanceButtons = new Button[3];
+    private CheckBox rememberCheck;
+    private EditText planNameEdit;
+    private TextView savedPlanSpin;
+    private LinearLayout runControls;
+    private TourService.ResumeInfo resumeInfo;
+    private boolean resumePromptShown = false;
     private ArrayList<String> countryCodesFiltered = new ArrayList<>();
     private UpdateManager updateManager;
     private UpdateInfo pendingUpdateInfo;
@@ -194,10 +251,85 @@ public class MainActivity extends Activity {
         return AppLocale.text(zh, en);
     }
 
+    private boolean nightRequested() {
+        if ("dark".equals(appearance)) return true;
+        if ("light".equals(appearance)) return false;
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void applyPalette() {
+        darkPalette = nightRequested();
+        if (darkPalette) {
+            COLOR_BG = 0xFF101A1A; COLOR_CARD = 0xFF182625; COLOR_INK = 0xFFE8F3EF;
+            COLOR_MUTED = 0xFFA6B8B3; COLOR_TEAL = 0xFF168773; COLOR_TEAL_DARK = 0xFF78DCC6;
+            COLOR_TEAL_SOFT = 0xFF163C35; COLOR_BORDER = 0xFF304642; COLOR_INPUT = 0xFF233533;
+            COLOR_ERROR = 0xFFFF9B91; COLOR_WARN = 0xFFF2C36B; COLOR_SUBTLE = 0xFF718580;
+        } else {
+            COLOR_BG = 0xFFF4F1EA; COLOR_CARD = 0xFFFFFFFF; COLOR_INK = 0xFF132B2A;
+            COLOR_MUTED = 0xFF667875; COLOR_TEAL = 0xFF0E7C66; COLOR_TEAL_DARK = 0xFF0A5F50;
+            COLOR_TEAL_SOFT = 0xFFE3F1EC; COLOR_BORDER = 0xFFE5E1D8; COLOR_INPUT = 0xFFF3F0E8;
+            COLOR_ERROR = 0xFFB42318; COLOR_WARN = 0xFF8A5600; COLOR_SUBTLE = 0xFF9AA6A1;
+        }
+    }
+
+    private void loadSettings() {
+        appearance = prefs.getString(KEY_APPEARANCE, "system");
+        if (!"light".equals(appearance) && !"dark".equals(appearance)) appearance = "system";
+        leadSec = clampIndex(prefs.getInt(KEY_LEAD, 0), LEAD_OPTIONS);
+        endMode = prefs.getInt(KEY_END_MODE, TourService.END_RESTORE);
+        if (endMode < 0 || endMode > 2) endMode = TourService.END_RESTORE;
+        travelMode = prefs.getInt(KEY_TRAVEL_MODE, TourService.TRAVEL_ORBIT) == TourService.TRAVEL_UNIFORM
+                ? TourService.TRAVEL_UNIFORM : TourService.TRAVEL_ORBIT;
+        speedKmh = TravelPath.migratedSavedSpeed(prefs.getInt(KEY_SPEED, TourService.DEFAULT_SPEED_KMH));
+        rememberRoute = prefs.getBoolean(KEY_REMEMBER, false);
+        stopDwells.clear();
+        try {
+            JSONObject stored = new JSONObject(prefs.getString(KEY_STOP_DWELLS, "{}"));
+            java.util.Iterator<String> names = stored.keys();
+            while (names.hasNext()) {
+                String key = names.next();
+                int seconds = stored.optInt(key, -1);
+                if (seconds >= 3 && seconds <= 3600) stopDwells.put(key, seconds);
+            }
+        } catch (Exception ignored) { }
+        try {
+            savedPlans.clear();
+            savedPlans.addAll(TourPlanCodec.decode(prefs.getString(KEY_SAVED_PLANS, "")));
+        } catch (RuntimeException ignored) { }
+    }
+
+    private static int clampIndex(int value, int[] options) {
+        for (int option : options) if (option == value) return value;
+        return options[0];
+    }
+
+    private void saveBehavior() {
+        prefs.edit().putInt(KEY_LEAD, leadSec).putInt(KEY_END_MODE, endMode)
+                .putInt(KEY_TRAVEL_MODE, travelMode).putInt(KEY_SPEED, speedKmh)
+                .putBoolean(KEY_REMEMBER, rememberRoute).apply();
+    }
+
+    private void persistOverrides() {
+        JSONObject stored = new JSONObject();
+        try {
+            for (Map.Entry<String, Integer> e : stopDwells.entrySet()) stored.put(e.getKey(), e.getValue());
+        } catch (Exception ignored) { }
+        prefs.edit().putString(KEY_STOP_DWELLS, stored.toString()).apply();
+    }
+
+    private void persistPlans() {
+        try {
+            prefs.edit().putString(KEY_SAVED_PLANS, TourPlanCodec.encode(savedPlans)).apply();
+        } catch (RuntimeException ignored) { }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        loadSettings();
+        applyPalette();
         updateManager = new UpdateManager(this, new UpdateManager.Callback() {
             @Override
             public void onProgress(String message, int percent) {
@@ -312,12 +444,41 @@ public class MainActivity extends Activity {
 
     private void onCatalogReady() {
         if (destroyed) return;
+        if (pendingDraft != null) {
+            DraftState draft = pendingDraft;
+            pendingDraft = null;
+            selected.clear();
+            pickOrder.clear();
+            int limit = CityCatalog.getVisibleCities().length;
+            for (Integer id : draft.order) {
+                if (id != null && id >= 0 && id < limit && draft.selected.get(id)) {
+                    selected.set(id);
+                    pickOrder.add(id);
+                }
+            }
+            for (int id = draft.selected.nextSetBit(0); id >= 0 && id < limit; id = draft.selected.nextSetBit(id + 1)) {
+                if (!selected.get(id)) {
+                    selected.set(id);
+                    pickOrder.add(id);
+                }
+            }
+            currentPlanName = draft.planName;
+            routeOrderCache = null;
+            routeTotalSecCache = -1L;
+        }
         buildUi();
         uiReady = true;
         rebuildCountrySpinner();
         rebuildRange();
         updatePermissionUi();
         refreshStatus();
+        refreshResumeButton();
+        if (resumeInfo != null && !resumePromptShown && !isBusy()) {
+            resumePromptShown = true;
+            uiHandler.postDelayed(new Runnable() {
+                @Override public void run() { if (uiReady && !isDestroyed() && !isBusy()) promptResume(); }
+            }, 350L);
+        }
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.post(uiTicker);
         maybeAskRuntimePermissions();
@@ -357,6 +518,14 @@ public class MainActivity extends Activity {
     protected void onPause() {
         uiHandler.removeCallbacks(uiTicker);
         super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        // Theme changes use recreate(); rotation uses the same path. The draft is only
+        // process-local and is applied after the city catalogue has loaded.
+        if (uiReady) pendingDraft = new DraftState(selected, pickOrder, currentPlanName);
+        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -401,9 +570,12 @@ public class MainActivity extends Activity {
         content.addView(buildHero());
         content.addView(buildStatusCard(), topLp(dp(14)));
         content.addView(buildDwellCard(), topLp(dp(14)));
+        content.addView(buildBehaviorCard(), topLp(dp(14)));
         content.addView(buildCitiesCard(), topLp(dp(14)));
         content.addView(buildPlanCard(), topLp(dp(14)));
         content.addView(buildUpdateCard(), topLp(dp(14)));
+        content.addView(buildAppearanceCard(), topLp(dp(14)));
+        content.addView(buildDiagnosticsButton(), topLp(dp(12)));
 
         TextView footer = text(
                 AppLocale.isChinese()
@@ -503,6 +675,11 @@ public class MainActivity extends Activity {
         devLink.setOnClickListener(v -> openDeveloperSettings());
         card.addView(devLink, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        resumeBtn = button(t("恢复上次未完成的巡游", "Resume unfinished tour"), STYLE_OUTLINE);
+        resumeBtn.setVisibility(View.GONE);
+        resumeBtn.setOnClickListener(v -> promptResume());
+        card.addView(resumeBtn, topLpHeight(dp(8), dp(44)));
+
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         pauseBtn = button(t("暂停", "Pause"), STYLE_OUTLINE);
@@ -514,6 +691,226 @@ public class MainActivity extends Activity {
         controls.addView(pauseBtn, p1);
         controls.addView(stopBtn, new LinearLayout.LayoutParams(0, dp(46), 1f));
         card.addView(controls, topLp(dp(14)));
+
+        runControls = new LinearLayout(this);
+        runControls.setOrientation(LinearLayout.HORIZONTAL);
+        nextStopBtn = button(t("下一站", "Next stop"), STYLE_OUTLINE);
+        replayBtn = button(t("重播本站", "Replay stop"), STYLE_OUTLINE);
+        nextStopBtn.setOnClickListener(v -> sendTourAction(TourService.ACTION_NEXT));
+        replayBtn.setOnClickListener(v -> sendTourAction(TourService.ACTION_REPLAY));
+        LinearLayout.LayoutParams n1 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        n1.rightMargin = dp(10);
+        runControls.addView(nextStopBtn, n1);
+        runControls.addView(replayBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        runControls.setVisibility(View.GONE);
+        card.addView(runControls, topLp(dp(8)));
+        return card;
+    }
+
+    private View buildBehaviorCard() {
+        LinearLayout card = card();
+        TextView label = text(t("巡游节奏与结束方式", "TOUR TIMING & END BEHAVIOUR"), 12f, COLOR_TEAL, true);
+        label.setLetterSpacing(0.06f);
+        card.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        card.addView(text(t("出发前缓冲", "Buffer before departure"), 15f, COLOR_INK, true), topLp(dp(12)));
+        LinearLayout leadRow = new LinearLayout(this);
+        leadRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < LEAD_OPTIONS.length; i++) {
+            final int value = LEAD_OPTIONS[i];
+            Button b = button(value == 0 ? t("不等待", "None") : value + t(" 秒", " sec"), STYLE_OUTLINE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            b.setOnClickListener(v -> {
+                if (isBusy()) return;
+                leadSec = value;
+                saveBehavior();
+                refreshBehaviorUi();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i < LEAD_OPTIONS.length - 1) lp.rightMargin = dp(5);
+            leadRow.addView(b, lp);
+            leadButtons[i] = b;
+        }
+        card.addView(leadRow, topLp(dp(6)));
+        TextView leadHint = text(t("倒计时结束前只显示提示，不写入任何模拟位置；可用来先切到导航应用。", "During the countdown only a notification is shown; no mock position is written. Switch to your other app first."), 12f, COLOR_MUTED, false);
+        leadHint.setLineSpacing(dp(2), 1.12f);
+        card.addView(leadHint, topLp(dp(5)));
+
+        card.addView(text(t("走完最后一站", "After the last stop"), 15f, COLOR_INK, true), topLp(dp(14)));
+        LinearLayout endRow = new LinearLayout(this);
+        endRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] endLabels = {t("还原定位", "Restore"), t("保持末站", "Hold last"), t("从头循环", "Loop")};
+        for (int i = 0; i < 3; i++) {
+            final int mode = i;
+            Button b = button(endLabels[i], STYLE_OUTLINE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            b.setOnClickListener(v -> {
+                if (isBusy()) return;
+                endMode = mode;
+                saveBehavior();
+                refreshBehaviorUi();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i < 2) lp.rightMargin = dp(5);
+            endRow.addView(b, lp);
+            endButtons[i] = b;
+        }
+        card.addView(endRow, topLp(dp(6)));
+        TextView endHint = text(t("还原：结束后交还系统真实定位；保持末站：停在最后位置并继续运行，直到手动停止；循环：到最后一站后自动回到第一站。只选一个地点时会保持在该地点，直到手动停止。", "Restore returns control to the real location. Hold last stays at the final position until you stop. Loop returns to stop one. A one-stop route stays at that place until stopped."), 12f, COLOR_MUTED, false);
+        endHint.setLineSpacing(dp(2), 1.12f);
+        card.addView(endHint, topLp(dp(5)));
+
+        card.addView(text(t("站点之间怎么移动", "Movement between stops"), 15f, COLOR_INK, true), topLp(dp(14)));
+        LinearLayout travelRow = new LinearLayout(this);
+        travelRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] travelLabels = {t("原地轨道（原版）", "Local orbit (original)"), t("按距离匀速", "Distance-based travel")};
+        for (int i = 0; i < 2; i++) {
+            final int mode = i;
+            Button b = button(travelLabels[i], STYLE_OUTLINE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            b.setOnClickListener(v -> {
+                if (isBusy()) return;
+                travelMode = mode;
+                saveBehavior();
+                refreshBehaviorUi();
+                updateSelectionUi();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i == 0) lp.rightMargin = dp(5);
+            travelRow.addView(b, lp);
+            travelButtons[i] = b;
+        }
+        card.addView(travelRow, topLp(dp(6)));
+
+        LinearLayout speedRow = new LinearLayout(this);
+        speedRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < SPEED_OPTIONS.length; i++) {
+            final int speed = SPEED_OPTIONS[i];
+            String speedLabel;
+            if (speed == TravelPath.WALK_KMH) speedLabel = t("步行 5", "Walk 5");
+            else if (speed == TravelPath.CYCLE_KMH) speedLabel = t("骑行 20", "Cycle 20");
+            else if (speed == TravelPath.DRIVE_KMH) speedLabel = t("驾车 100", "Drive 100");
+            else speedLabel = t("客机 900", "Fly 900");
+            Button b = button(speedLabel, STYLE_OUTLINE);
+            b.setContentDescription(t("约 " + speed + " 公里每小时", "Approximately " + speed + " km/h"));
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            b.setOnClickListener(v -> {
+                if (isBusy()) return;
+                speedKmh = speed;
+                saveBehavior();
+                refreshBehaviorUi();
+                updateSelectionUi();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i < SPEED_OPTIONS.length - 1) lp.rightMargin = dp(5);
+            speedRow.addView(b, lp);
+            speedButtons[i] = b;
+        }
+        card.addView(speedRow, topLp(dp(6)));
+        TextView travelHint = text(t("匀速模式使用接近现实的参考速度：步行约 5、骑行 20、驾车 100、客机 900 km/h，按两站间大圆距离估算途中时间并沿球面平滑移动；到站后停留设定秒数。跨城或跨国可能耗时数小时，估算不含起降、候车、绕路和停留，也不是导航路线。它仍是模拟位置，不代表真实行程；想快速切换城市请用原地轨道，该模式没有途中耗时。", "Distance-based mode uses approximate real-world reference speeds: walking 5, cycling 20, driving 100 and passenger aircraft 900 km/h. Travel time is estimated from the great-circle distance and the simulated point moves smoothly along that arc, then dwells for the stop duration. Cross-city or international legs can take hours; estimates omit takeoff, check-in, waiting, detours and stops, and are not navigation routes. This is still simulated location, not real travel. Local orbit has no travel time and is better for a quick city tour."), 12f, COLOR_MUTED, false);
+        travelHint.setLineSpacing(dp(2), 1.12f);
+        card.addView(travelHint, topLp(dp(5)));
+
+        rememberCheck = new CheckBox(this);
+        rememberCheck.setText(t("保存未完成路线，应用重启后可继续", "Keep an unfinished route so it can be resumed after a restart"));
+        rememberCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        rememberCheck.setTextColor(COLOR_INK);
+        rememberCheck.setButtonTintList(ColorStateList.valueOf(COLOR_TEAL));
+        rememberCheck.setChecked(rememberRoute);
+        rememberCheck.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isBusy()) {
+                buttonView.setChecked(rememberRoute);
+                return;
+            }
+            rememberRoute = isChecked;
+            saveBehavior();
+        });
+        card.addView(rememberCheck, topLp(dp(12)));
+        refreshBehaviorUi();
+        return card;
+    }
+
+    private void refreshBehaviorUi() {
+        for (int i = 0; i < leadButtons.length; i++) if (leadButtons[i] != null) styleChip(leadButtons[i], LEAD_OPTIONS[i] == leadSec);
+        for (int i = 0; i < endButtons.length; i++) if (endButtons[i] != null) styleChip(endButtons[i], i == endMode);
+        for (int i = 0; i < travelButtons.length; i++) if (travelButtons[i] != null) styleChip(travelButtons[i], i == travelMode);
+        for (int i = 0; i < speedButtons.length; i++) if (speedButtons[i] != null) {
+            styleChip(speedButtons[i], SPEED_OPTIONS[i] == speedKmh);
+            speedButtons[i].setEnabled(!isBusy() && travelMode == TourService.TRAVEL_UNIFORM);
+        }
+    }
+
+    private Button buildDiagnosticsButton() {
+        Button diagnostics = button(t("运行诊断", "Run diagnostics"), STYLE_OUTLINE);
+        diagnostics.setLayoutParams(new LinearLayout.LayoutParams(MATCH, dp(42)));
+        diagnostics.setOnClickListener(v -> showDiagnosticsDialog());
+        return diagnostics;
+    }
+
+    /** Only build the report when requested, and show it in a dialog instead of a permanent card. */
+    private void showDiagnosticsDialog() {
+        final String report = buildDiagnosticsReport();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(t("运行诊断", "Run diagnostics"))
+                .setMessage(report)
+                .setNeutralButton(t("复制报告", "Copy report"), (d, which) -> copyDiagnosticsReport(report))
+                .setNegativeButton(t("分享报告", "Share report"), (d, which) -> shareDiagnosticsReport(report))
+                .setPositiveButton(t("关闭", "Close"), null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            TextView message = dialog.findViewById(android.R.id.message);
+            if (message != null) {
+                message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                message.setLineSpacing(dp(2), 1.12f);
+                message.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
+                message.setTextIsSelectable(true);
+            }
+        });
+        dialog.show();
+    }
+
+    private void copyDiagnosticsReport(String report) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Footprint Tour diagnostics", report));
+            Toast.makeText(this, t("诊断报告已复制。请检查内容后再发给他人。", "Diagnostics copied. Review it before sharing."), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareDiagnosticsReport(String report) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Footprint Tour diagnostics")
+                .putExtra(Intent.EXTRA_TEXT, report);
+        try { startActivity(Intent.createChooser(send, t("分享诊断报告", "Share diagnostics"))); }
+        catch (RuntimeException e) { Toast.makeText(this, t("没有可用的分享应用，可先复制报告。", "No app available to share. Copy the report instead."), Toast.LENGTH_LONG).show(); }
+    }
+
+    private View buildAppearanceCard() {
+        LinearLayout card = card();
+        card.addView(text(t("外观", "APPEARANCE"), 12f, COLOR_TEAL, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String[] labels = {t("跟随系统", "System"), t("浅色", "Light"), t("深色", "Dark")};
+        for (int i = 0; i < 3; i++) {
+            final String mode = APPEARANCE_OPTIONS[i];
+            Button b = button(labels[i], STYLE_OUTLINE);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            b.setOnClickListener(v -> {
+                if (mode.equals(appearance)) return;
+                if (uiReady) pendingDraft = new DraftState(selected, pickOrder, currentPlanName);
+                appearance = mode;
+                prefs.edit().putString(KEY_APPEARANCE, appearance).apply();
+                applyPalette();
+                lastConfigEnabled = null;
+                recreate();
+            });
+            styleChip(b, mode.equals(appearance));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+            if (i < 2) lp.rightMargin = dp(5);
+            row.addView(b, lp);
+            appearanceButtons[i] = b;
+        }
+        card.addView(row, topLp(dp(8)));
         return card;
     }
 
@@ -931,6 +1328,56 @@ public class MainActivity extends Activity {
         planText = text("", 14f, COLOR_TEAL_DARK, true);
         planText.setLineSpacing(dp(2), 1.15f);
         card.addView(planText, topLp(dp(7)));
+
+        planNameEdit = new EditText(this);
+        planNameEdit.setSingleLine(true);
+        planNameEdit.setHint(t("给路线起个名字（可选）", "Name this route (optional)"));
+        planNameEdit.setHintTextColor(COLOR_MUTED);
+        planNameEdit.setTextColor(COLOR_INK);
+        planNameEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        planNameEdit.setPadding(dp(12), dp(9), dp(12), dp(9));
+        planNameEdit.setBackground(rounded(COLOR_INPUT, 12f, COLOR_BORDER, 1));
+        card.addView(planNameEdit, topLp(dp(12)));
+        savedPlanSpin = text("", 12f, COLOR_MUTED, false);
+        card.addView(savedPlanSpin, topLp(dp(6)));
+
+        LinearLayout saveRow = new LinearLayout(this);
+        saveRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button savePlan = button(t("保存方案", "Save route"), STYLE_OUTLINE);
+        Button loadPlan = button(t("载入方案", "Load route"), STYLE_OUTLINE);
+        Button deletePlan = button(t("删除当前", "Delete current"), STYLE_OUTLINE);
+        savePlan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        loadPlan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        deletePlan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        savePlan.setOnClickListener(v -> saveCurrentPlan());
+        loadPlan.setOnClickListener(v -> showLoadPlanDialog());
+        deletePlan.setOnClickListener(v -> deleteCurrentPlan());
+        LinearLayout.LayoutParams s1 = weightedButtonLp(false); s1.height = dp(42);
+        LinearLayout.LayoutParams s2 = weightedButtonLp(false); s2.height = dp(42);
+        LinearLayout.LayoutParams s3 = weightedButtonLp(true); s3.height = dp(42);
+        saveRow.addView(savePlan, s1);
+        saveRow.addView(loadPlan, s2);
+        saveRow.addView(deletePlan, s3);
+        card.addView(saveRow, topLp(dp(8)));
+
+        LinearLayout tuneRow = new LinearLayout(this);
+        tuneRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button reverse = button(t("倒序", "Reverse"), STYLE_OUTLINE);
+        Button reorder = button(t("调序", "Reorder"), STYLE_OUTLINE);
+        Button perStop = button(t("每站停留", "Stop durations"), STYLE_OUTLINE);
+        reverse.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        reorder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        perStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        reverse.setOnClickListener(v -> reverseRoute());
+        reorder.setOnClickListener(v -> showReorderDialog());
+        perStop.setOnClickListener(v -> showPerStopDialog());
+        LinearLayout.LayoutParams t1 = weightedButtonLp(false); t1.height = dp(42);
+        LinearLayout.LayoutParams t2 = weightedButtonLp(false); t2.height = dp(42);
+        LinearLayout.LayoutParams t3 = weightedButtonLp(true); t3.height = dp(42);
+        tuneRow.addView(reverse, t1);
+        tuneRow.addView(reorder, t2);
+        tuneRow.addView(perStop, t3);
+        card.addView(tuneRow, topLp(dp(8)));
         return card;
     }
 
@@ -1095,10 +1542,10 @@ public class MainActivity extends Activity {
         selectionSummary.setText(AppLocale.isChinese() ? "已选 " + TourMath.formatCount(count) + " 个地点"
                 : TourMath.formatCount(count) + (count == 1 ? " place selected" : " places selected"));
         if (count > 0) {
-            long totalSec = (long) count * (long) dwellSec;
+            long totalSec = routeDwellTotalSec();
             planText.setText(AppLocale.isChinese()
-                    ? "每站 " + dwellSec + " 秒  ·  整条路线预计 " + TourMath.formatDurationSeconds(totalSec) + "\n出发顺序：" + routePreview()
-                    : dwellSummary(dwellSec) + "  ·  Estimated route time " + TourMath.formatDurationSeconds(totalSec) + "\nDeparture order: " + routePreview());
+                    ? "默认每站 " + dwellSec + " 秒  ·  停留合计 " + TourMath.formatDurationSeconds(totalSec) + "\n出发顺序：" + routePreview()
+                    : dwellSummary(dwellSec) + "  ·  Total dwell " + TourMath.formatDurationSeconds(totalSec) + "\nDeparture order: " + routePreview());
         } else {
             planText.setText(t("尚未选择地点。可搜索后逐个勾选，或选好范围后点“全选本范围”。",
                     "No places yet. Search and tick them one by one, or choose a range and tap “Select range”."));
@@ -1107,7 +1554,245 @@ public class MainActivity extends Activity {
         if (selectAllBtn != null) selectAllBtn.setEnabled(enabled && visible.length > 0);
         if (clearRangeBtn != null) clearRangeBtn.setEnabled(enabled && visible.length > 0 && count > 0);
         if (clearAllBtn != null) clearAllBtn.setEnabled(enabled && count > 0);
+        if (savedPlanSpin != null) {
+            savedPlanSpin.setText((currentPlanName.isEmpty() ? t("当前：未命名草稿", "Current: unnamed draft") : t("当前方案：", "Current route: ") + currentPlanName)
+                    + t("  ·  已保存 " + savedPlans.size() + " 个方案", "  ·  " + savedPlans.size() + " saved"));
+        }
         refreshStartButton();
+    }
+
+    private long routeDwellTotalSec() {
+        if (routeTotalSecCache >= 0L) return routeTotalSecCache;
+        long sum = 0L;
+        City[] all = CityCatalog.getVisibleCities();
+        for (Integer id : departureOrder()) {
+            if (id >= 0 && id < all.length) sum += effectiveDwellSec(id);
+        }
+        routeTotalSecCache = sum;
+        return sum;
+    }
+
+    private int effectiveDwellSec(int id) {
+        City[] all = CityCatalog.getVisibleCities();
+        if (id < 0 || id >= all.length) return dwellSec;
+        Integer override = stopDwells.get(TourPlanCodec.stableKey(all[id].latinName, all[id].lat, all[id].lng));
+        return override == null ? dwellSec : override;
+    }
+
+    private void saveCurrentPlan() {
+        if (isBusy()) return;
+        List<Integer> order = departureOrder();
+        if (order.isEmpty()) {
+            Toast.makeText(this, t("还没有可保存的地点。", "There are no stops to save yet."), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (order.size() > TourPlanCodec.MAX_STOPS_PER_PLAN) {
+            Toast.makeText(this, t("单个方案最多保存 " + TourPlanCodec.MAX_STOPS_PER_PLAN + " 个地点，请减少后再保存。",
+                    "A saved route can contain up to " + TourPlanCodec.MAX_STOPS_PER_PLAN + " stops. Remove some first."), Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = planNameEdit == null ? "" : planNameEdit.getText().toString().trim();
+        if (name.isEmpty()) name = t("方案 ", "Route ") + (savedPlans.size() + 1);
+        if (name.length() > 80) name = name.substring(0, 80);
+        City[] all = CityCatalog.getVisibleCities();
+        List<TourPlanCodec.Stop> stops = new ArrayList<>();
+        for (Integer id : order) {
+            if (id == null || id < 0 || id >= all.length) continue;
+            City c = all[id];
+            stops.add(new TourPlanCodec.Stop(TourPlanCodec.stableKey(c.latinName, c.lat, c.lng),
+                    c.name(), c.lat, c.lng, (long) effectiveDwellSec(id) * 1000L));
+        }
+        int existing = -1;
+        for (int i = 0; i < savedPlans.size(); i++) if (savedPlans.get(i).name.equals(name)) existing = i;
+        if (existing < 0 && savedPlans.size() >= TourPlanCodec.MAX_PLANS) {
+            Toast.makeText(this, t("最多保存 30 个方案，请先删除不用的方案。", "Up to 30 routes can be saved. Delete one first."), Toast.LENGTH_LONG).show();
+            return;
+        }
+        TourPlanCodec.Plan plan = new TourPlanCodec.Plan(name, stops);
+        if (existing >= 0) savedPlans.set(existing, plan); else savedPlans.add(plan);
+        currentPlanName = name;
+        if (planNameEdit != null) planNameEdit.setText(name);
+        persistPlans();
+        updateSelectionUi();
+        hideKeyboard();
+        Toast.makeText(this, t("已保存方案“" + name + "”。", "Saved route “" + name + "”."), Toast.LENGTH_SHORT).show();
+    }
+
+    private void showLoadPlanDialog() {
+        if (isBusy()) return;
+        if (savedPlans.isEmpty()) {
+            Toast.makeText(this, t("还没有保存的方案。", "No saved routes yet."), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[savedPlans.size()];
+        for (int i = 0; i < labels.length; i++) {
+            TourPlanCodec.Plan p = savedPlans.get(i);
+            labels[i] = p.name + "  ·  " + p.stops.size() + t(" 站", " stops");
+        }
+        new AlertDialog.Builder(this).setTitle(t("载入哪个方案？", "Load which route?"))
+                .setItems(labels, (dialog, which) -> loadPlan(savedPlans.get(which)))
+                .setNegativeButton(t("取消", "Cancel"), null).show();
+    }
+
+    private void loadPlan(TourPlanCodec.Plan plan) {
+        if (plan == null || isBusy()) return;
+        City[] all = CityCatalog.getVisibleCities();
+        BitSet nextSelected = new BitSet();
+        LinkedHashSet<Integer> nextOrder = new LinkedHashSet<>();
+        Map<String, Integer> nextOverrides = new HashMap<>();
+        int missing = 0;
+        for (TourPlanCodec.Stop stop : plan.stops) {
+            int id = CityCatalog.findIndex(stop.key);
+            if (id < 0 || id >= all.length || nextSelected.get(id)) {
+                if (id < 0 || id >= all.length) missing++;
+                continue;
+            }
+            nextSelected.set(id);
+            nextOrder.add(id);
+            long ms = stop.dwellMs > 0 ? stop.dwellMs : (long) dwellSec * 1000L;
+            int seconds = (int) Math.max(3L, Math.min(3600L, ms / 1000L));
+            if (seconds != dwellSec) nextOverrides.put(stop.key, seconds);
+        }
+        if (nextOrder.isEmpty()) {
+            Toast.makeText(this, t("这个方案中的地点在当前城市目录里已不存在。", "None of these stops exist in the current city catalogue."), Toast.LENGTH_LONG).show();
+            return;
+        }
+        selected.clear(); selected.or(nextSelected);
+        pickOrder.clear(); pickOrder.addAll(nextOrder);
+        stopDwells.clear(); stopDwells.putAll(nextOverrides);
+        persistOverrides();
+        // A saved route keeps its own order; nearest-neighbour can be turned back on afterwards.
+        smartRoute = false;
+        if (smartRouteCheck != null) smartRouteCheck.setChecked(false);
+        prefs.edit().putBoolean(KEY_SMART_ROUTE, false).apply();
+        currentPlanName = plan.name;
+        if (planNameEdit != null) planNameEdit.setText(plan.name);
+        invalidateRouteOrder();
+        refreshPage();
+        updateSelectionUi();
+        Toast.makeText(this, missing == 0 ? t("已载入方案“" + plan.name + "”。", "Loaded route “" + plan.name + "”.")
+                : t("已载入；有 " + missing + " 站在当前语言的城市目录中不可用。", "Loaded; " + missing + " stops are unavailable in the current language catalogue."), Toast.LENGTH_LONG).show();
+    }
+
+    private void deleteCurrentPlan() {
+        if (isBusy()) return;
+        if (currentPlanName.isEmpty()) {
+            Toast.makeText(this, t("当前是未保存草稿。", "The current route is an unsaved draft."), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String target = currentPlanName;
+        new AlertDialog.Builder(this).setTitle(t("删除保存的方案？", "Delete saved route?"))
+                .setMessage(t("“" + target + "”会被移除，当前已选地点仍保留。", "“" + target + "” will be removed. Your current selection stays."))
+                .setPositiveButton(t("删除", "Delete"), (d, w) -> {
+                    for (int i = savedPlans.size() - 1; i >= 0; i--) if (savedPlans.get(i).name.equals(target)) savedPlans.remove(i);
+                    currentPlanName = "";
+                    if (planNameEdit != null) planNameEdit.setText("");
+                    persistPlans();
+                    updateSelectionUi();
+                }).setNegativeButton(t("取消", "Cancel"), null).show();
+    }
+
+    private void reverseRoute() {
+        if (isBusy()) return;
+        List<Integer> order = new ArrayList<>(departureOrder());
+        if (order.size() < 2) return;
+        java.util.Collections.reverse(order);
+        replaceManualOrder(order);
+    }
+
+    private void replaceManualOrder(List<Integer> order) {
+        smartRoute = false;
+        if (smartRouteCheck != null) smartRouteCheck.setChecked(false);
+        prefs.edit().putBoolean(KEY_SMART_ROUTE, false).apply();
+        pickOrder.clear();
+        pickOrder.addAll(order);
+        invalidateRouteOrder();
+        refreshPage();
+        updateSelectionUi();
+    }
+
+    private void showReorderDialog() {
+        if (isBusy()) return;
+        final List<Integer> order = new ArrayList<>(departureOrder());
+        if (order.isEmpty()) return;
+        City[] all = CityCatalog.getVisibleCities();
+        String[] labels = new String[order.size()];
+        for (int i = 0; i < order.size(); i++) labels[i] = (i + 1) + ". " + all[order.get(i)].name();
+        new AlertDialog.Builder(this).setTitle(t("点选要调整的站点", "Choose a stop to move"))
+                .setItems(labels, (dialog, which) -> showStopMoveDialog(order, which))
+                .setNegativeButton(t("完成", "Done"), null).show();
+    }
+
+    private void showStopMoveDialog(final List<Integer> order, final int position) {
+        City[] all = CityCatalog.getVisibleCities();
+        final int id = order.get(position);
+        String[] actions = {t("上移一位", "Move up"), t("下移一位", "Move down"), t("移到最前", "Move to start"), t("移到末尾", "Move to end"), t("从路线移除", "Remove from route")};
+        new AlertDialog.Builder(this).setTitle(all[id].name())
+                .setItems(actions, (dialog, which) -> {
+                    if (isBusy()) return;
+                    ArrayList<Integer> changed = new ArrayList<>(order);
+                    changed.remove(position);
+                    if (which == 0) changed.add(Math.max(0, position - 1), id);
+                    else if (which == 1) changed.add(Math.min(changed.size(), position + 1), id);
+                    else if (which == 2) changed.add(0, id);
+                    else if (which == 3) changed.add(id);
+                    else {
+                        selected.clear(id);
+                        pickOrder.remove(id);
+                        replaceManualOrder(changed);
+                        return;
+                    }
+                    replaceManualOrder(changed);
+                    showReorderDialog();
+                }).setNegativeButton(t("返回", "Back"), (d, w) -> showReorderDialog()).show();
+    }
+
+    private void showPerStopDialog() {
+        if (isBusy()) return;
+        final List<Integer> order = new ArrayList<>(departureOrder());
+        if (order.isEmpty()) return;
+        City[] all = CityCatalog.getVisibleCities();
+        String[] labels = new String[order.size()];
+        for (int i = 0; i < order.size(); i++) {
+            int id = order.get(i);
+            labels[i] = (i + 1) + ". " + all[id].name() + "  ·  " + effectiveDwellSec(id) + t(" 秒", " sec");
+        }
+        new AlertDialog.Builder(this).setTitle(t("每站单独设置停留时间", "Dwell time for each stop"))
+                .setItems(labels, (dialog, which) -> showStopDwellEditor(order.get(which)))
+                .setNegativeButton(t("关闭", "Close"), null).show();
+    }
+
+    private void showStopDwellEditor(final int id) {
+        final City c = CityCatalog.getVisibleCities()[id];
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
+        input.setText(Integer.toString(effectiveDwellSec(id)));
+        input.setSelectAllOnFocus(true);
+        input.setPadding(dp(20), dp(10), dp(20), dp(10));
+        new AlertDialog.Builder(this).setTitle(c.name() + t(" · 停留秒数", " · seconds"))
+                .setMessage(t("可输入 3–3600 秒。这里只改这一站；默认值用上方“每站停留”调整。", "Enter 3–3600 seconds. This only changes this stop; the default is set above."))
+                .setView(input)
+                .setPositiveButton(t("保存", "Save"), (d, w) -> {
+                    int seconds;
+                    try { seconds = Integer.parseInt(input.getText().toString().trim()); }
+                    catch (NumberFormatException e) { seconds = dwellSec; }
+                    seconds = Math.max(3, Math.min(3600, seconds));
+                    String key = TourPlanCodec.stableKey(c.latinName, c.lat, c.lng);
+                    if (seconds == dwellSec) stopDwells.remove(key); else stopDwells.put(key, seconds);
+                    persistOverrides();
+                    routeTotalSecCache = -1L;
+                    updateSelectionUi();
+                    showPerStopDialog();
+                })
+                .setNeutralButton(t("恢复默认", "Use default"), (d, w) -> {
+                    stopDwells.remove(TourPlanCodec.stableKey(c.latinName, c.lat, c.lng));
+                    persistOverrides();
+                    routeTotalSecCache = -1L;
+                    updateSelectionUi();
+                    showPerStopDialog();
+                })
+                .setNegativeButton(t("取消", "Cancel"), null).show();
     }
 
     private String routePreview() {
@@ -1127,6 +1812,7 @@ public class MainActivity extends Activity {
 
     private void invalidateRouteOrder() {
         routeOrderCache = null;
+        routeTotalSecCache = -1L;
     }
 
     /**
@@ -1319,6 +2005,11 @@ public class MainActivity extends Activity {
         for (CheckBox b : rowBoxes) if (b != null) b.setEnabled(enabled);
         if (rootCheck != null) rootCheck.setEnabled(enabled);
         if (smartRouteCheck != null) smartRouteCheck.setEnabled(enabled);
+        if (rememberCheck != null) rememberCheck.setEnabled(enabled);
+        if (leadButtons != null) for (Button b : leadButtons) if (b != null) b.setEnabled(enabled);
+        if (endButtons != null) for (Button b : endButtons) if (b != null) b.setEnabled(enabled);
+        if (travelButtons != null) for (Button b : travelButtons) if (b != null) b.setEnabled(enabled);
+        if (speedButtons != null) for (Button b : speedButtons) if (b != null) b.setEnabled(enabled && travelMode == TourService.TRAVEL_UNIFORM);
     }
 
     private void refreshStartButton() {
@@ -1342,8 +2033,64 @@ public class MainActivity extends Activity {
         pauseBtn.setEnabled(TourService.running);
         pauseBtn.setText(TourService.paused ? t("继续", "Resume") : t("暂停", "Pause"));
         stopBtn.setEnabled(isBusy());
+        if (runControls != null) {
+            runControls.setVisibility(TourService.running ? View.VISIBLE : View.GONE);
+            nextStopBtn.setEnabled(TourService.running && !TourService.paused && TourService.total > 1 && !TourService.holdingLast);
+            replayBtn.setEnabled(TourService.running && !TourService.paused);
+        }
+        refreshResumeButton();
         refreshStartButton();
-        updateSelectionUi();
+    }
+
+    private void refreshResumeButton() {
+        if (resumeBtn == null) return;
+        resumeInfo = TourService.loadResumeInfo(this);
+        resumeBtn.setVisibility(!isBusy() && resumeInfo != null ? View.VISIBLE : View.GONE);
+    }
+
+    private String buildDiagnosticsReport() {
+        StringBuilder out = new StringBuilder();
+        out.append("Footprint Tour diagnostics\n");
+        out.append("time=").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(new Date())).append('\n');
+        out.append("app=").append(installedVersionName()).append(" locale=").append(Locale.getDefault().toLanguageTag()).append('\n');
+        out.append("android=").append(Build.VERSION.RELEASE).append(" sdk=").append(Build.VERSION.SDK_INT).append('\n');
+        out.append("permissions fine=").append(hasFineLocation()).append(" coarse=").append(hasCoarseLocation())
+                .append(" mockApp=").append(isMockLocationAllowed()).append('\n');
+        out.append("config root=").append(useRootMode).append(" leadSec=").append(leadSec)
+                .append(" endMode=").append(endMode).append(" travelMode=").append(travelMode)
+                .append(" speedKmh=").append(speedKmh).append(" remember=").append(rememberRoute).append('\n');
+        out.append("catalogue visible=").append(CityCatalog.getVisibleCities().length).append(" full=").append(CityCatalog.getCities().length).append('\n');
+        out.append("selection count=").append(selected.cardinality()).append(" order=").append(pickOrder.size())
+                .append(" smartRoute=").append(smartRoute).append(" perStopOverrides=").append(stopDwells.size())
+                .append(" savedPlans=").append(savedPlans.size()).append('\n');
+        List<Integer> route = departureOrder();
+        if (!route.isEmpty()) {
+            City[] all = CityCatalog.getVisibleCities();
+            out.append("route=[");
+            int limit = Math.min(8, route.size());
+            for (int i = 0; i < limit; i++) {
+                int id = route.get(i);
+                if (i > 0) out.append(" -> ");
+                out.append(id >= 0 && id < all.length ? all[id].name() : "?").append(" (").append(effectiveDwellSec(id)).append("s)");
+            }
+            if (route.size() > limit) out.append(" -> ...");
+            out.append("] totalStops=").append(route.size()).append(" dwellTotalSec=").append(routeDwellTotalSec()).append('\n');
+        }
+        out.append("service starting=").append(TourService.starting).append(" running=").append(TourService.running)
+                .append(" paused=").append(TourService.paused).append(" completed=").append(TourService.completed)
+                .append(" stopped=").append(TourService.stopped).append(" countdown=").append(TourService.countdown).append('\n');
+        out.append("service index=").append(TourService.index + 1).append('/').append(TourService.total)
+                .append(" city=").append(TourService.cityName).append(" next=").append(TourService.nextName)
+                .append(" remainingMs=").append(TourService.remainingMs).append(" dwellMs=").append(TourService.dwellMs).append('\n');
+        out.append("service rootMode=").append(TourService.rootMode).append(" holdingLast=").append(TourService.holdingLast)
+                .append(" singleHold=").append(TourService.singleHold).append(" traveling=").append(TourService.traveling)
+                .append(" transitRemainingMs=").append(TourService.transitRemainingMs).append('\n');
+        out.append("writes ok=").append(TourService.pushesOk).append(" failed=").append(TourService.pushesFailed)
+                .append(" lastPushAgeMs=").append(TourService.lastPushWallMs <= 0 ? -1 : System.currentTimeMillis() - TourService.lastPushWallMs).append('\n');
+        if (TourService.error != null && !TourService.error.isEmpty()) out.append("serviceError=").append(TourService.error).append('\n');
+        if (localError != null && !localError.isEmpty()) out.append("localError=").append(localError).append('\n');
+        out.append("note=Mock writes, successful third-party registration and logcat are separate; this report only describes this app.\n");
+        return out.toString();
     }
 
     private void refreshStatus() {
@@ -1353,23 +2100,49 @@ public class MainActivity extends Activity {
         boolean paused = TourService.paused;
         String err = (localError != null && !localError.isEmpty()) ? localError : TourService.error;
 
-        if (starting && !running) {
+        if (starting && !running && TourService.countdown) {
+            int wait = (int) Math.max(0L, (TourService.countdownRemainingMs + 999L) / 1000L);
+            statusMain.setText(t("准备出发 · " + wait + " 秒", "Get ready · " + wait + " sec"));
+            statusSub.setText(t("出发前缓冲：尚未写入模拟定位。请先切到需要定位的应用；倒计时结束即开始巡游。",
+                    "Pre-departure buffer: no mock location is written yet. Switch to the app that needs location; the tour begins when the countdown ends."));
+            progressBar.setProgress((int) Math.max(0L, Math.min(1000L, 1000L - (TourService.countdownRemainingMs * 1000L / Math.max(1L, TourService.leadMs)))));
+        } else if (starting && !running) {
             statusMain.setText(t("正在准备巡游…", "Preparing tour…"));
             statusSub.setText(t("正在初始化模拟定位并读取路线，请稍候", "Initializing mock location and reading the route. Please wait."));
             progressBar.setProgress(0);
         } else if (running) {
-            statusMain.setText((paused ? t("已暂停 · ", "Paused · ") : "") + (TourService.cityName.isEmpty() ? t("巡游中", "Touring") : TourService.cityName));
             int second = (int) Math.max(1L, (TourService.remainingMs + 999L) / 1000L);
-            statusSub.setText(AppLocale.isChinese()
-                    ? "第 " + TourMath.formatCount(TourService.index + 1) + " / " + TourMath.formatCount(TourService.total)
-                    + " 站  ·  本站剩余 " + second + " 秒" + (paused ? "（已暂停）" : "")
-                    : "Stop " + TourMath.formatCount(TourService.index + 1) + " / " + TourMath.formatCount(TourService.total)
-                    + "  ·  " + second + " sec left at this stop" + (paused ? " (paused)" : ""));
-            long dwell = Math.max(1L, TourService.dwellMs);
-            float cityProgress = 1f - Math.min(1f, Math.max(0f, (float) TourService.remainingMs / dwell));
-            long done = (long) Math.max(0, TourService.index) * 1000L + (long) (cityProgress * 1000f);
-            int total = Math.max(1, TourService.total);
-            progressBar.setProgress((int) Math.max(0, Math.min(1000, done / total)));
+            int transitSecond = (int) Math.max(1L, (TourService.transitRemainingMs + 999L) / 1000L);
+            String pausePrefix = paused ? t("已暂停 · ", "Paused · ") : "";
+            if (TourService.singleHold) {
+                statusMain.setText(pausePrefix + (TourService.cityName.isEmpty() ? t("单点驻留中", "Holding one place") : TourService.cityName));
+                statusSub.setText(t("单点驻留：持续停留在这一地点，直到手动停止。", "One-stop hold: staying at this place until you stop."));
+                progressBar.setProgress(1000);
+            } else if (TourService.holdingLast) {
+                statusMain.setText(pausePrefix + t("已到末站 · ", "At last stop · ") + TourService.cityName);
+                statusSub.setText(t("保持末站位置，巡游仍在运行；点“停止还原”结束并交还系统定位。", "Holding the last position while the tour stays active. Tap “Stop & restore” to finish and return location control."));
+                progressBar.setProgress(1000);
+            } else if (TourService.traveling) {
+                statusMain.setText(pausePrefix + (TourService.cityName.isEmpty() ? t("途中移动", "In transit") : TourService.cityName));
+                statusSub.setText(t("从本站前往下一站：" + TourService.nextName + "  ·  途中约剩 " + transitSecond + " 秒" + (paused ? "（已暂停）" : ""),
+                        "Travelling to " + TourService.nextName + "  ·  about " + transitSecond + " sec remaining" + (paused ? " (paused)" : "")));
+                long dwell = Math.max(1L, TourService.dwellMs);
+                float cityProgress = 1f - Math.min(1f, Math.max(0f, (float) TourService.remainingMs / dwell));
+                long done = (long) Math.max(0, TourService.index) * 1000L + (long) (cityProgress * 1000f);
+                progressBar.setProgress((int) Math.max(0, Math.min(1000, done / Math.max(1, TourService.total))));
+            } else {
+                statusMain.setText(pausePrefix + (TourService.cityName.isEmpty() ? t("巡游中", "Touring") : TourService.cityName));
+                String next = TourService.nextName == null || TourService.nextName.isEmpty() ? "" : t("  ·  下一站 " + TourService.nextName, "  ·  next: " + TourService.nextName);
+                statusSub.setText(AppLocale.isChinese()
+                        ? "第 " + TourMath.formatCount(TourService.index + 1) + " / " + TourMath.formatCount(TourService.total)
+                        + " 站  ·  本站剩余 " + second + " 秒" + (paused ? "（已暂停）" : "") + next
+                        : "Stop " + TourMath.formatCount(TourService.index + 1) + " / " + TourMath.formatCount(TourService.total)
+                        + "  ·  " + second + " sec left at this stop" + (paused ? " (paused)" : "") + next);
+                long dwell = Math.max(1L, TourService.dwellMs);
+                float cityProgress = 1f - Math.min(1f, Math.max(0f, (float) TourService.remainingMs / dwell));
+                long done = (long) Math.max(0, TourService.index) * 1000L + (long) (cityProgress * 1000f);
+                progressBar.setProgress((int) Math.max(0, Math.min(1000, done / Math.max(1, TourService.total))));
+            }
         } else if (err != null && !err.isEmpty()) {
             statusMain.setText(t("未能出发", "Could not start"));
             statusSub.setText(t("请按下方红色提示处理后重试。", "Fix the issue shown in red below, then try again."));
@@ -1387,10 +2160,13 @@ public class MainActivity extends Activity {
             statusMain.setText(t("待出发", "Ready"));
             int count = selected.cardinality();
             if (count > 0) {
+                long totalDwell = routeDwellTotalSec();
                 statusSub.setText(AppLocale.isChinese()
-                        ? "已选 " + TourMath.formatCount(count) + " 个地点  ·  每站 " + dwellSec + " 秒  ·  预计 " + TourMath.formatDurationSeconds((long) count * dwellSec)
+                        ? "已选 " + TourMath.formatCount(count) + " 个地点  ·  默认每站 " + dwellSec + " 秒  ·  停留合计 " + TourMath.formatDurationSeconds(totalDwell)
+                        + (travelMode == TourService.TRAVEL_UNIFORM ? "（匀速模式另含途中时间）" : "")
                         : TourMath.formatCount(count) + (count == 1 ? " place selected" : " places selected") + "  ·  " + dwellSummary(dwellSec)
-                        + "  ·  Estimated " + TourMath.formatDurationSeconds((long) count * dwellSec));
+                        + "  ·  Total dwell " + TourMath.formatDurationSeconds(totalDwell)
+                        + (travelMode == TourService.TRAVEL_UNIFORM ? " (travel time is additional)" : ""));
             } else {
                 statusSub.setText(t("选好地点、设好停留时间，然后点底部按钮出发。", "Choose places, set how long to stay, then tap the button at the bottom."));
             }
@@ -1420,6 +2196,8 @@ public class MainActivity extends Activity {
                 writer.write(Double.toString(c.lng));
                 writer.write('\t');
                 writer.write(name);
+                writer.write('\t');
+                writer.write(Long.toString((long) effectiveDwellSec(id) * 1000L));
                 writer.newLine();
             }
         } finally {
@@ -1467,7 +2245,12 @@ public class MainActivity extends Activity {
                 .setAction(TourService.ACTION_START)
                 .putExtra(TourService.EXTRA_PLAN, planFile.getAbsolutePath())
                 .putExtra(TourService.EXTRA_DWELL_MS, (long) dwellSec * 1000L)
-                .putExtra(TourService.EXTRA_ROOT, useRootMode);
+                .putExtra(TourService.EXTRA_ROOT, useRootMode)
+                .putExtra(TourService.EXTRA_LEAD_MS, (long) leadSec * 1000L)
+                .putExtra(TourService.EXTRA_END_MODE, endMode)
+                .putExtra(TourService.EXTRA_TRAVEL_MODE, travelMode)
+                .putExtra(TourService.EXTRA_SPEED_KMH, speedKmh)
+                .putExtra(TourService.EXTRA_REMEMBER, rememberRoute);
         TourService.error = null;
         TourService.starting = true;
         try {
@@ -1489,6 +2272,71 @@ public class MainActivity extends Activity {
     private void stopTour() {
         Intent intent = new Intent(this, TourService.class).setAction(TourService.ACTION_STOP);
         startService(intent);
+    }
+
+    private void sendTourAction(String action) {
+        if (!TourService.running) return;
+        try { startService(new Intent(this, TourService.class).setAction(action)); }
+        catch (RuntimeException e) { Toast.makeText(this, t("系统未能发送巡游控制：", "Could not send tour control: ") + e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    private void promptResume() {
+        if (isBusy()) return;
+        final TourService.ResumeInfo info = TourService.loadResumeInfo(this);
+        resumeInfo = info;
+        if (info == null) {
+            if (resumeBtn != null) resumeBtn.setVisibility(View.GONE);
+            return;
+        }
+        String msg = t("上次停在第 " + (info.index + 1) + " / " + info.total + " 站：" + info.city
+                        + "。\n继续会从这一站开始，重新计时本站停留；也可以丢弃保存的路线。",
+                "Last stopped at stop " + (info.index + 1) + " / " + info.total + ": " + info.city
+                        + ".\nContinue restarts this stop's dwell timer, or discard the saved route.");
+        new AlertDialog.Builder(this).setTitle(t("继续上次未完成的巡游？", "Resume the unfinished tour?"))
+                .setMessage(msg)
+                .setPositiveButton(t("继续", "Continue"), (d, w) -> resumeSavedTour(info))
+                .setNeutralButton(t("丢弃", "Discard"), (d, w) -> {
+                    TourService.clearResume(this);
+                    resumeInfo = null;
+                    if (resumeBtn != null) resumeBtn.setVisibility(View.GONE);
+                    refreshStatus();
+                })
+                .setNegativeButton(t("稍后决定", "Decide later"), null).show();
+    }
+
+    private void resumeSavedTour(TourService.ResumeInfo info) {
+        localError = null;
+        if (isBusy() || info == null) return;
+        if (!hasFineLocation()) {
+            localError = t("恢复前请先允许精确位置权限。", "Allow precise location before resuming.");
+            refreshStatus();
+            return;
+        }
+        if (!useRootMode && !isMockLocationAllowed()) {
+            localError = t("恢复前请先在开发者选项里选中本应用作为虚拟定位应用。", "Select this app as the mock location app in Developer options before resuming.");
+            refreshStatus();
+            return;
+        }
+        Intent serviceIntent = new Intent(this, TourService.class)
+                .setAction(TourService.ACTION_START)
+                .putExtra(TourService.EXTRA_PLAN, TourService.resumeRoutePath(this))
+                .putExtra(TourService.EXTRA_DWELL_MS, (long) dwellSec * 1000L)
+                .putExtra(TourService.EXTRA_ROOT, useRootMode)
+                .putExtra(TourService.EXTRA_LEAD_MS, 0L)
+                .putExtra(TourService.EXTRA_END_MODE, endMode)
+                .putExtra(TourService.EXTRA_TRAVEL_MODE, travelMode)
+                .putExtra(TourService.EXTRA_SPEED_KMH, speedKmh)
+                .putExtra(TourService.EXTRA_REMEMBER, true)
+                .putExtra(TourService.EXTRA_RESUMED, true)
+                .putExtra(TourService.EXTRA_START_INDEX, info.index);
+        TourService.error = null;
+        TourService.starting = true;
+        try { startForegroundService(serviceIntent); }
+        catch (RuntimeException e) {
+            TourService.starting = false;
+            localError = t("系统未能恢复巡游：", "The system could not resume the tour: ") + e.getMessage();
+        }
+        refreshStatus();
     }
 
     private void openDeveloperSettings() {

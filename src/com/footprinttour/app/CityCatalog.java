@@ -35,6 +35,8 @@ public final class CityCatalog {
     private static City[] citiesZh = new City[0];
     private static Map<String, String> countryNamesZh = new HashMap<>();
     private static Map<String, String> countryNamesEn = new HashMap<>();
+    private static Map<String, Integer> indexByKey = new HashMap<>();
+    private static Map<String, Integer> indexByKeyZh = new HashMap<>();
     private static List<String> countryCodes = new ArrayList<>();
     private static List<String> countryCodesZh = new ArrayList<>();
     private static int[] regionCounts = new int[REGION_COUNT];
@@ -72,6 +74,8 @@ public final class CityCatalog {
 
         ArrayList<City> list = new ArrayList<>(180000);
         ArrayList<City> listZh = new ArrayList<>(34000);
+        Map<String, Integer> keys = new HashMap<>();
+        Map<String, Integer> keysZh = new HashMap<>();
         int[] counts = new int[REGION_COUNT];
         int[] countsZh = new int[REGION_COUNT];
         boolean[] legacyRestored = new boolean[LegacyCities.count()];
@@ -82,7 +86,7 @@ public final class CityCatalog {
             while ((line = br.readLine()) != null) {
                 if (line.isEmpty()) continue;
                 String[] p = line.split("\t", -1);
-                if (p.length < 9) continue;
+                if (p.length < 8) continue;
                 String cc = p[3];
                 String continent = p[4];
                 int region = "CN".equals(cc) ? REGION_CHINA : regionIndex(continent);
@@ -92,14 +96,21 @@ public final class CityCatalog {
                 if (countryEn == null || countryEn.isEmpty()) countryEn = cc;
                 City city;
                 try {
-                    city = new City(p[8], p[1], p[2], cc, countryZh, countryEn, continent, region,
+                    String nameZh = p.length >= 9 ? p[8] : "";
+                    city = new City(nameZh, p[1], p[2], cc, countryZh, countryEn, continent, region,
                             Double.parseDouble(p[5]), Double.parseDouble(p[6]), Integer.parseInt(p[7]));
                 } catch (NumberFormatException badRow) {
                     continue;
                 }
                 LegacyCities.restoreFirst(city, legacyRestored);
+                if (p.length >= 10) city.appendSearchAliases(p[9]);
+                String stable = TourPlanCodec.stableKey(city.latinName, city.lat, city.lng);
+                if (!keys.containsKey(stable)) keys.put(stable, list.size());
                 list.add(city);
-                if (city.hasChineseName()) listZh.add(city);
+                if (city.hasChineseName()) {
+                    if (!keysZh.containsKey(stable)) keysZh.put(stable, listZh.size());
+                    listZh.add(city);
+                }
             }
         } finally {
             br.close();
@@ -147,6 +158,8 @@ public final class CityCatalog {
         regionCountsZh = countsZh;
         cities = all;
         citiesZh = localized;
+        indexByKey = keys;
+        indexByKeyZh = keysZh;
         loaded = true;
     }
 
@@ -166,6 +179,12 @@ public final class CityCatalog {
     /** 当前系统语言实际可展示的目录：中文为有译名的子集，其它语言为完整目录。 */
     public static City[] getVisibleCities() {
         return AppLocale.isChinese() ? citiesZh : cities;
+    }
+
+    /** Original catalog index for a saved plan stop, or -1 if it no longer exists. */
+    public static int findIndex(String stableKey) {
+        Integer value = (AppLocale.isChinese() ? indexByKeyZh : indexByKey).get(stableKey);
+        return value == null ? -1 : value;
     }
 
     public static int countInRegion(int region) {

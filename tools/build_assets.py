@@ -7,7 +7,8 @@ The app localizes at runtime: cities.tsv keeps the English/romanized name in
 column 2 and appends the Simplified Chinese name (or an empty field) in column 9;
 countries.tsv keeps the Chinese name in column 2, continent in column 3,
 and appends the English name in column 4. The original eight city columns are
-unchanged so the population-descending order stays stable.
+unchanged so the population-descending order stays stable. Column 10 stores
+compact pinyin and pinyin initials for Chinese names (search-only; no new names).
 Usage: python tools/build_assets.py [data-dir] [assets-dir]
 Dependencies (install into tools-data/pylibs): zhconv, pypinyin.
 """
@@ -29,6 +30,51 @@ CONTINENTS = {"AS": 0, "EU": 1, "AF": 2, "NA": 3, "SA": 4, "OC": 5, "AN": 6}
 HAN = re.compile(r"[\u3400-\u4dbf\u9fff\uf900-\ufaff]") if False else re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 LATIN = re.compile(r"^[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f .'\-()]{1,30}$")
 SUFFIXES = ("市", "县", "区", "镇", "乡", "街道")
+
+# Familiar former names and short forms are search-only; they never replace the display name.
+EXTRA_ZH_ALIASES = {
+    "北京": ["北平", "燕京", "Peking"],
+    "上海": ["沪", "申城"],
+    "广州": ["羊城", "Canton"],
+    "深圳": ["鹏城"],
+    "成都": ["蓉城"],
+    "重庆": ["渝", "山城"],
+    "南京": ["金陵", "宁"],
+    "杭州": ["临安", "余杭"],
+    "西安": ["长安"],
+    "天津": ["津门", "津沽"],
+    "武汉": ["江城"],
+    "哈尔滨": ["冰城", "Harbin"],
+    "香港": ["东方之珠", "Hong Kong"],
+    "澳门": ["Macao", "Macau"],
+    "台北": ["Taipei"],
+    "东京": ["Tokyo"],
+    "首尔": ["汉城", "Seoul"],
+    "纽约": ["New York", "NYC"],
+    "巴黎": ["Paris"],
+    "伦敦": ["London"],
+    "莫斯科": ["Moscow"],
+    "罗马": ["Rome"],
+    "悉尼": ["雪梨", "Sydney"],
+}
+
+
+def pinyin_search(text):
+    """Compact full pinyin plus initials for Chinese search; never used as display text."""
+    if not text or not HAN.search(text):
+        return ""
+    try:
+        syllables = []
+        for item in pinyin(text, style=Style.NORMAL, heteronym=False):
+            token = item[0].lower() if item else ""
+            token = re.sub(r"[^a-z]", "", token)
+            if token:
+                syllables.append(token)
+        if not syllables:
+            return ""
+        return "".join(syllables) + " " + "".join(s[0] for s in syllables)
+    except Exception:
+        return ""
 
 # Well-known names where GeoNames' first Chinese alternate is an older or
 # non-mainland rendering. The value is (preferred display, extra search aliases).
@@ -385,6 +431,8 @@ with open(os.path.join(DATA, "cities1000.txt"), encoding="utf-8") as fh:
             if key and key not in alias_seen:
                 alias_seen.add(key); alias_list.append(s)
 
+        for extra in EXTRA_ZH_ALIASES.get(display_zh, ()):
+            add_alias(extra)
         if override:
             add_alias(override[0])
             for a in override[1]:
@@ -405,7 +453,7 @@ with open(os.path.join(DATA, "cities1000.txt"), encoding="utf-8") as fh:
             if latin_added >= 6:
                 break
         _, _, cont_code, _ = countries.get(cc, (cc, 6, "AN", ""))
-        cities.append((display, ascii_name, "|".join(alias_list), cc, cont_code, lat, lng, pop, bool(display_zh)))
+        cities.append((display, ascii_name, "|".join(alias_list), cc, cont_code, lat, lng, pop, bool(display_zh), pinyin_search(display_zh)))
 
 cities.sort(key=lambda c: (-c[7], c[0].lower(), c[5], c[6]))
 
@@ -414,17 +462,19 @@ def write_tsv(name, lines):
     path = os.path.join(ASSETS, name)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for fields in lines:
-            fh.write("\t".join(str(x) for x in fields) + "\n")
+            # Keep optional trailing search fields absent instead of emitting
+            # trailing tabs for the many non-Chinese rows.
+            fh.write("\t".join(str(x) for x in fields).rstrip("\t") + "\n")
     return path
 
 
 write_tsv("countries.tsv", [(cc, countries[cc][0], countries[cc][2], countries[cc][3]) for cc in sorted(countries)])
 city_lines = []
-for display, ascii_name, aliases, cc, cont_code, lat, lng, pop, is_zh in cities:
+for display, ascii_name, aliases, cc, cont_code, lat, lng, pop, is_zh, py_search in cities:
     assert all("\t" not in str(x) and "\n" not in str(x) for x in (display, ascii_name, aliases))
     zh_name = display if is_zh else ""
     assert "\t" not in zh_name and "\n" not in zh_name
-    city_lines.append((display, ascii_name, aliases, cc, cont_code, f"{lat:.6f}", f"{lng:.6f}", pop, zh_name))
+    city_lines.append((display, ascii_name, aliases, cc, cont_code, f"{lat:.6f}", f"{lng:.6f}", pop, zh_name, py_search))
 path = write_tsv("cities.tsv", city_lines)
 
 summary = {

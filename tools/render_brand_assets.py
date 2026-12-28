@@ -405,12 +405,12 @@ def render_banner(w: int = 1600, h: int = 720, ss: int = 2) -> Image.Image:
     pd.rounded_rectangle(q0, radius=35 * ss, fill=(255, 255, 255, 16), outline=(158, 226, 210, 95), width=round(1.7 * ss))
     version_font = font("segoeuib.ttf", 27 * ss)
     android_font = font("segoeuib.ttf", 26 * ss)
-    version_w = pd.textlength("v2.2.5", font=version_font)
+    version_w = pd.textlength("v2.3.0", font=version_font)
     android_w = pd.textlength("Android 8.0+", font=android_font)
     dot_gap, dot_d = 21 * ss, 6 * ss
     group_w = version_w + dot_gap + dot_d + dot_gap + android_w
     start_x = q0[0] + (q0[2] - q0[0] - group_w) / 2
-    pd.text((start_x, 593 * ss), "v2.2.5", font=version_font, fill=(238, 255, 248, 255), anchor="lm")
+    pd.text((start_x, 593 * ss), "v2.3.0", font=version_font, fill=(238, 255, 248, 255), anchor="lm")
     dcx = start_x + version_w + dot_gap + dot_d / 2
     pd.ellipse((dcx - dot_d / 2, 594 * ss - dot_d / 2, dcx + dot_d / 2, 594 * ss + dot_d / 2), fill=(255, 205, 126, 255))
     pd.text((start_x + version_w + dot_gap + dot_d + dot_gap, 593 * ss), "Android 8.0+", font=android_font, fill=(238, 255, 248, 255), anchor="lm")
