@@ -1,0 +1,9 @@
+{
+  "versionCode": 6,
+  "versionName": "2.2.0",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.0/FootprintTour-v2.2.0.apk",
+  "sha256": "01a35a057a595c46eb1ce8013ea9513bb2c959b58c51f44b751769252989ff0b",
+  "size": 6349580,
+  "minSdk": 26,
+  "notes": "新增应用内更新：启动时检查 GitHub 正式版，确认后下载，并校验大小、SHA-256、包名、版本与开发者签名，再交给系统安装。保留离线选城与巡游；本版仍需手动安装，后续版本可在应用内更新。"
+}

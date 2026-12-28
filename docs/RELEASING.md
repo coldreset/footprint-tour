@@ -1,0 +1,36 @@
+# 维护者指南
+
+本页面向需要继续开发或发布新版本的维护者。安装、升级和使用应用请阅读 [项目主页](../README.md)。
+
+## 发布后续版本
+
+1. 增加 `AndroidManifest.xml` 或构建参数中的 `versionCode` / `versionName`，并保持正式版签名密钥不变。每次发布都必须使用比历史正式版更大的 `versionCode`。
+2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.0 相同的发布证书签名，不能换成贡献者临时生成的证书。
+3. 更新仓库根目录的 `update.json`：
+   - `versionCode`：新的整数版本号；
+   - `versionName`：与 APK 一致；
+   - `apkUrl`：指向该 tag 下 APK 的 HTTPS 地址；
+   - `sha256`：64 位小写十六进制校验值；
+   - `size`：APK 的精确字节数；
+   - `minSdk`：最低 API 级别；
+   - `notes`：显示在更新对话框里的简短说明。
+
+   下面是格式示例；示例中的版本号和校验值不是实际发布值：
+
+   ```json
+   {
+     "versionCode": 7,
+     "versionName": "2.2.1",
+     "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.1/FootprintTour-v2.2.1.apk",
+     "sha256": "<64-char lowercase sha256>",
+     "size": 0,
+     "minSdk": 26,
+     "notes": "更新说明"
+   }
+   ```
+
+4. 创建正式 Release（不要设为 prerelease 或 draft），同时上传 APK、源码包、`SHA256SUMS.txt` 和 `update.json`。
+5. 确认 `update.json` 的版本号高于所有已发布正式版，并确认 `latest/download/update.json` 返回的是新清单。`latest` 地址只指向 GitHub 判定的最新正式 Release；否则应用只会显示「已是最新版本」。
+6. 在 Android 真机上走一遍：检查更新 → 用户确认 → 下载与校验 → 系统安装界面 → 覆盖升级后数据仍保留。发布前同时从公开地址下载 APK 和 `SHA256SUMS.txt`，复核大小、哈希、签名证书与版本号。
+
+源码归档与校验值应在提交和 tag 定稿后生成，确保源码包、仓库和 Release 附件一致。品牌图由 `tools/render_brand_assets.py` 生成；它只影响项目文档，不是应用更新的一部分。

@@ -1,0 +1,21 @@
+# Local build output and signing material (never commit keys or passwords)
+build/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.idsig
+*.part
+
+# Python and editor caches
+tools/__pycache__/
+**/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local scratch files
+*.log
+*.tmp
