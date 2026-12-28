@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coldreset/footprint-tour/releases/download/v2.2.2/FootprintTour-v2.2.2.apk">
+  <a href="https://github.com/coldreset/footprint-tour/releases/download/v2.2.3/FootprintTour-v2.2.3.apk">
     <img src="docs/assets/button-download.png" height="50" alt="下载 Android 版">
   </a>
   &nbsp;&nbsp;
@@ -79,20 +79,20 @@ Footprint Tour（足迹巡游）是一款面向 Android 的本地模拟定位工
 
 | 文件 | 说明 |
 | --- | --- |
-| [FootprintTour-v2.2.2.apk](dist/FootprintTour-v2.2.2.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
-| [FootprintTour-v2.2.2-source.zip](dist/FootprintTour-v2.2.2-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
+| [FootprintTour-v2.2.3.apk](dist/FootprintTour-v2.2.3.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
+| [FootprintTour-v2.2.3-source.zip](dist/FootprintTour-v2.2.3-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
 | [SHA256SUMS.txt](dist/SHA256SUMS.txt) | APK 与源码包的 SHA-256 校验值 |
-| [update.json](update.json) | 应用内更新清单（与 `v2.2.2` Release 中的同名附件一致） |
+| [update.json](update.json) | 应用内更新清单（与 `v2.2.3` Release 中的同名附件一致） |
 
 也可从 [GitHub Releases](https://github.com/coldreset/footprint-tour/releases/latest) 下载附件。把 APK 传到手机后点击安装，按系统提示允许该来源安装应用即可。下载后可在对应 Release 的 `SHA256SUMS.txt` 附件中核对校验值，或使用 Android SDK 的 `apksigner` 检查安装包签名：
 
 ```powershell
-apksigner verify --print-certs FootprintTour-v2.2.2.apk
+apksigner verify --print-certs FootprintTour-v2.2.3.apk
 ```
 
 请只安装来自本项目 Release 的安装包。
 
-> 从任何旧版本升级到 v2.2.2：请先手动下载并安装一次 v2.2.2（与旧版使用同一把发布签名证书，可直接覆盖）。v2.2.1 及更早版本的更新器不具备断点续传，遇到网络中断可能再次提示超时；安装 v2.2.2 后，后续版本才由带续传与备用线路的新更新器负责下载。
+> 从 v2.2.1 及更早版本升级：建议先手动下载并安装一次 v2.2.3（与旧版使用同一把发布签名证书，可直接覆盖）。这些旧版的更新器不具备断点续传，遇到网络中断可能再次提示超时。v2.2.2 已有带续传与备用线路的下载器，可从应用内升级；如果检查更新较慢，也可以直接手动安装 v2.2.3。
 
 ## 快速上手
 
@@ -124,7 +124,7 @@ apksigner verify --print-certs FootprintTour-v2.2.2.apk
 
 ## 应用内更新
 
-v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」卡片点「检查更新」。v2.2.2 起，安装包下载支持断点续传、自动重试与备用 HTTPS 线路。
+v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」卡片点「检查更新」。v2.2.2 起，安装包下载支持断点续传、自动重试与备用 HTTPS 线路。v2.2.3 修正更新卡片的状态显示：按钮分别显示「正在检查…」「正在下载…」「正在校验…」，完成后恢复为「检查更新」；启动自动检查最多等待 10 秒，手动检查最多等待 20 秒，超时即恢复界面并提示，不再长时间卡在检查状态。
 
 1. **读取清单** — 通过 HTTPS 请求 GitHub Releases 的 `latest/download/update.json`，读取版本号、主下载地址、可选的备用线路、大小、SHA-256 与更新说明。
 2. **由你确认** — 只有 `versionCode` 大于已安装版本且设备系统满足要求时才提示；不会后台自动下载。点「下载并安装」后，若系统尚未允许本应用安装未知应用，会先打开授权页面，授权返回后继续。
@@ -175,7 +175,7 @@ footprint-tour/
 │  ├─ TourMath.java                 搜索、时长与数字格式化
 │  ├─ AppLocale.java                跟随系统语言的界面与区域名称
 │  ├─ City.java                     城市记录模型
-│  ├─ UpdateManager.java            HTTPS 清单、下载、哈希、签名校验与系统安装会话
+│  ├─ UpdateManager.java            HTTPS 清单与限时检查、下载、哈希、签名校验与系统安装会话
 │  ├─ ResumableDownload.java        纯 JVM 的断点续传、退避重试与多线路下载
 │  ├─ UpdateLogic.java              纯 JVM 的 HTTPS/哈希校验
 │  ├─ UpdateHttpException.java      带 HTTP 状态码的可重试性判断
@@ -213,10 +213,10 @@ $env:ANDROID_HOME = 'C:\path\to\android-sdk'
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\build.ps1 `
   -AndroidSdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME `
-  -VersionName 2.2.2 -VersionCode 8
+  -VersionName 2.2.3 -VersionCode 9
 ```
 
-- 脚本默认版本为 `2.2.2 (8)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
+- 脚本默认版本为 `2.2.3 (9)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
 - `FT_KEYSTORE_PASS` 必填；签名工具通过 `env:` 语法直接读取环境变量。只有私钥口令与密钥库口令不同才需设置 `FT_KEY_PASS`；可用 `FT_KEY_ALIAS` 覆盖别名（默认 `footprinttour`）。
 - `build/footprint-tour.jks` 是本地生成或持有的签名密钥库，**不会进入 Git 仓库或源码包**。首次构建且文件不存在时，脚本会生成一把新的本地开发证书。贡献者自签的 APK 与正式版签名证书不同，不能作为正式版的覆盖更新安装。
 - `tools/build_assets.py` 用于从 GeoNames 原始数据重建城市库，需要额外的数据源与依赖；只改界面或逻辑时直接使用仓库内已有 TSV 即可。
@@ -244,7 +244,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
 | --- | --- |
 | 平台 | Android 8.0+（API 26），targetSdk 34 |
 | 语言 | Java 8 字节码，纯 Android Framework |
-| 包名 / 版本 | `com.footprinttour.app` / `2.2.2 (8)` |
+| 包名 / 版本 | `com.footprinttour.app` / `2.2.3 (9)` |
 | 安装包签名 | APK Signature Scheme v2 + v3，RSA 2048 |
 | 网络 | 仅更新清单与安装包下载：GitHub Releases、GitHub 源站、jsDelivr CDN，全部 HTTPS |
 | 停留范围 | 3–3600 秒，默认 20 秒 |

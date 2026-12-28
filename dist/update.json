@@ -1,13 +1,13 @@
 {
-  "versionCode": 8,
-  "versionName": "2.2.2",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.2/FootprintTour-v2.2.2.apk",
+  "versionCode": 9,
+  "versionName": "2.2.3",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.3/FootprintTour-v2.2.3.apk",
   "apkMirrors": [
-    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.2/dist/FootprintTour-v2.2.2.apk",
-    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.2/dist/FootprintTour-v2.2.2.apk"
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.3/dist/FootprintTour-v2.2.3.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.3/dist/FootprintTour-v2.2.3.apk"
   ],
-  "sha256": "1414b87014896d97da56ee559eba5e6e0c334bf43537c04ad0b19fe017d16b8f",
-  "size": 6353677,
+  "sha256": "05a3d73ad57a10bee20e1ed56a6547ff8e1e6fd4fe05a7b996e3e5774fffe64b",
+  "size": 6353676,
   "minSdk": 26,
-  "notes": "修复应用内更新下载超时：下载中断后从已完成位置自动续传，不再从零开始；网络波动或临时服务错误时自动退避重试，并在 GitHub Release、GitHub 源站与 jsDelivr CDN 之间切换备用线路。仍会校验完整大小、SHA-256、包名、版本与签名，再由系统安装界面确认。旧版更新器没有续传，本次请手动安装 v2.2.2，之后的更新即可使用新下载器。"
+  "notes": "修复更新卡片状态与等待问题：启动自动检查最多等待 10 秒，手动检查最多等待 20 秒，超时自动恢复并提示；按钮分别显示正在检查、正在下载、正在校验，不再把检查写成正在更新。保留断点续传、自动重试与备用线路，仍会校验大小、SHA-256、包名、版本与开发者签名后交给系统安装。v2.2.2 可直接在应用内升级。"
 }

@@ -42,6 +42,12 @@ final class UpdateManager {
     static final int MAX_MANIFEST_BYTES = 128 * 1024;
     static final long MAX_APK_BYTES = 150L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
+    // The version manifest is tiny. Keep its transport waits short and enforce an overall
+    // deadline on the UI operation so a slow or unreachable GitHub route cannot pin the UI.
+    static final int CHECK_CONNECT_TIMEOUT_MS = 5000;
+    static final int CHECK_READ_TIMEOUT_MS = 8000;
+    static final int AUTO_CHECK_DEADLINE_MS = 10000;
+    static final int MANUAL_CHECK_DEADLINE_MS = 20000;
 
     interface Callback {
         void onProgress(String message, int percent);
@@ -55,6 +61,8 @@ final class UpdateManager {
     private final Callback callback;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean busy = false;
+    /** Invalidates late network/progress callbacks after completion, cancellation, or timeout. */
+    private volatile int operationId = 0;
 
     UpdateManager(Activity activity, Callback callback) {
         this.activity = activity;
@@ -74,15 +82,41 @@ final class UpdateManager {
         return msg == null || msg.isEmpty() ? error.getClass().getSimpleName() : msg;
     }
 
-    private void progress(String message, int percent) {
+    private boolean isCurrent(int operation) {
+        return operation == operationId && busy;
+    }
+
+    private void postProgress(int operation, String message, int percent) {
         main.post(() -> {
-            if (!activity.isFinishing() && !activity.isDestroyed()) callback.onProgress(message, percent);
+            if (isCurrent(operation) && !activity.isFinishing() && !activity.isDestroyed()) {
+                callback.onProgress(message, percent);
+            }
         });
     }
 
-    private void error(String message) {
-        busy = false;
+    private void finishIdle(int operation, String message) {
         main.post(() -> {
+            if (!isCurrent(operation)) return;
+            operationId++;
+            busy = false;
+            if (!activity.isFinishing() && !activity.isDestroyed()) callback.onIdle(message);
+        });
+    }
+
+    private void finishFound(int operation, final UpdateInfo info) {
+        main.post(() -> {
+            if (!isCurrent(operation)) return;
+            operationId++;
+            busy = false;
+            if (!activity.isFinishing() && !activity.isDestroyed()) callback.onUpdateFound(info);
+        });
+    }
+
+    private void finishError(int operation, String message) {
+        main.post(() -> {
+            if (!isCurrent(operation)) return;
+            operationId++;
+            busy = false;
             if (!activity.isFinishing() && !activity.isDestroyed()) callback.onError(message);
         });
     }
@@ -97,40 +131,57 @@ final class UpdateManager {
     }
 
     void checkForUpdates() {
+        checkForUpdates(MANUAL_CHECK_DEADLINE_MS,
+                t("检查更新超时，已停止等待。请检查网络后重试，或到发布页手动下载。",
+                        "The update check timed out and was stopped. Check your connection and retry, or download from the release page."));
+    }
+
+    /** Startup check: silent networking, but never keeps the update card busy for more than a few seconds. */
+    void checkForUpdatesInBackground() {
+        checkForUpdates(AUTO_CHECK_DEADLINE_MS,
+                t("自动检查更新超时，已停止等待，不影响离线选城与巡游。可稍后手动重试或到发布页下载。",
+                        "The automatic update check timed out and was stopped. Offline browsing and tours are unaffected. Retry later or download from the release page."));
+    }
+
+    private void checkForUpdates(final long deadlineMs, final String deadlineMessage) {
         if (busy) return;
         busy = true;
-        progress(t("正在检查更新…", "Checking for updates…"), -1);
+        final int operation = ++operationId;
+        callback.onProgress(t("正在检查更新…", "Checking for updates…"), -1);
+        main.postDelayed(() -> {
+            if (!isCurrent(operation)) return;
+            operationId++;
+            busy = false;
+            if (!activity.isFinishing() && !activity.isDestroyed()) callback.onError(deadlineMessage);
+        }, deadlineMs);
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
                 PackageInfo own = ownPackage();
-                connection = openHttps(DEFAULT_FEED_URL);
+                connection = openHttps(DEFAULT_FEED_URL, -1L, CHECK_CONNECT_TIMEOUT_MS, CHECK_READ_TIMEOUT_MS);
                 byte[] raw;
                 try (InputStream in = connection.getInputStream()) {
                     raw = readLimited(in, MAX_MANIFEST_BYTES);
                 }
+                if (!isCurrent(operation)) return;
                 UpdateInfo info = parseManifest(new String(raw, StandardCharsets.UTF_8));
                 long installedCode = versionCode(own);
                 if (info.versionCode <= installedCode) {
-                    busy = false;
                     final String current = own.versionName == null ? String.valueOf(installedCode) : own.versionName;
-                    main.post(() -> {
-                        if (!activity.isFinishing() && !activity.isDestroyed())
-                            callback.onIdle(t("已是最新版本 v" + current, "You have the latest version v" + current));
-                    });
+                    finishIdle(operation, t("已是最新版本 v" + current, "You have the latest version v" + current));
                     return;
                 }
                 if (Build.VERSION.SDK_INT < info.minSdk) {
-                    error(t("新版本需要 Android API " + info.minSdk + " 或更高；当前设备为 API " + Build.VERSION.SDK_INT + "。",
+                    finishError(operation, t("新版本需要 Android API " + info.minSdk + " 或更高；当前设备为 API " + Build.VERSION.SDK_INT + "。",
                             "The new version requires Android API " + info.minSdk + " or later; this device is API " + Build.VERSION.SDK_INT + "."));
                     return;
                 }
-                busy = false;
-                main.post(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed()) callback.onUpdateFound(info);
-                });
+                finishFound(operation, info);
             } catch (Throwable e) {
-                error(t("检查更新失败：", "Update check failed: ") + detail(e));
+                String reason = e instanceof SocketTimeoutException
+                        ? t("请求超时，请检查网络或稍后再试。", "The request timed out. Check your connection or try again later.")
+                        : detail(e);
+                finishError(operation, t("检查更新失败：", "Update check failed: ") + reason);
             } finally {
                 if (connection != null) connection.disconnect();
             }
@@ -172,7 +223,8 @@ final class UpdateManager {
     void downloadAndInstall(final UpdateInfo info) {
         if (busy) return;
         busy = true;
-        progress(t("准备下载 v" + info.versionName + "…", "Preparing to download v" + info.versionName + "…"), 0);
+        final int operation = ++operationId;
+        callback.onProgress(t("准备下载 v" + info.versionName + "…", "Preparing to download v" + info.versionName + "…"), 0);
         new Thread(() -> {
             File part = new File(activity.getCacheDir(), "updates/pending-update.apk.part");
             File apk = new File(activity.getCacheDir(), "updates/update-" + info.versionCode + ".apk");
@@ -184,14 +236,14 @@ final class UpdateManager {
                             @Override
                             public void onProgress(long done, long total, int percent) {
                                 if (done == total) return;
-                                progress(t("正在下载 v" + info.versionName + "… " + percent + "%（支持断点续传）",
+                                postProgress(operation, t("正在下载 v" + info.versionName + "… " + percent + "%（支持断点续传）",
                                         "Downloading v" + info.versionName + "… " + percent + "% (resume supported)"), percent);
                             }
 
                             @Override
                             public void onRetry(int nextAttempt, int maxAttempts, long done, long delayMillis) {
                                 int percent = (int) Math.min(99L, done * 100L / info.size);
-                                progress(t("网络波动，将从 " + percent + "% 处自动续传（第 " + nextAttempt + "/" + maxAttempts + " 次尝试）…",
+                                postProgress(operation, t("网络波动，将从 " + percent + "% 处自动续传（第 " + nextAttempt + "/" + maxAttempts + " 次尝试）…",
                                         "Connection interrupted. Resuming at " + percent + "% (attempt " + nextAttempt + " of " + maxAttempts + ")…"), percent);
                             }
                         });
@@ -199,7 +251,8 @@ final class UpdateManager {
                 if (actualHash == null || !actualHash.equals(info.sha256)) {
                     throw new IOException(t("安装包 SHA-256 与清单不一致，已丢弃", "APK SHA-256 does not match manifest; download discarded"));
                 }
-                progress(t("下载完成，正在校验安装包签名…", "Download complete. Verifying APK signature…"), 99);
+                if (!isCurrent(operation)) return;
+                postProgress(operation, t("下载完成，正在校验安装包签名…", "Download complete. Verifying APK signature…"), -2);
                 if (apk.exists() && !apk.delete()) throw new IOException("Cannot replace old cached APK");
                 if (!part.renameTo(apk)) throw new IOException("Cannot finalize downloaded APK");
                 if (!verifyApk(apk, info)) {
@@ -207,13 +260,10 @@ final class UpdateManager {
                     throw new IOException(t("安装包签名、包名或版本校验失败，已拒绝安装",
                             "APK signature, package name, or version verification failed; installation refused"));
                 }
-                progress(t("校验通过，正在打开系统安装界面…", "Verified. Opening the system installer…"), 100);
+                if (!isCurrent(operation)) return;
+                postProgress(operation, t("校验通过，正在打开系统安装界面…", "Verified. Opening the system installer…"), -2);
                 installApk(apk);
-                busy = false;
-                main.post(() -> {
-                    if (!activity.isFinishing() && !activity.isDestroyed())
-                        callback.onIdle(t("校验通过，请在系统安装界面确认更新。", "Verified. Confirm the update in the system installer."));
-                });
+                finishIdle(operation, t("校验通过，请在系统安装界面确认更新。", "Verified. Confirm the update in the system installer."));
             } catch (Throwable e) {
                 if (part.exists()) part.delete();
                 if (apk.exists()) apk.delete();
@@ -221,7 +271,7 @@ final class UpdateManager {
                         ? t("网络连接超时。已自动续传并尝试备用线路，仍未完成下载。请稍后重试，或到发布页手动下载安装包。",
                             "The connection timed out. Automatic resume and backup routes were tried, but the download did not finish. Please try again later or download the APK manually from the release page.")
                         : detail(e);
-                error(t("更新下载或安装准备失败：", "Update download/install preparation failed: ") + reason);
+                finishError(operation, t("更新下载或安装准备失败：", "Update download/install preparation failed: ") + reason);
             }
         }, "update-download").start();
     }
@@ -247,14 +297,19 @@ final class UpdateManager {
      * byte range; an origin ignoring Range may answer 200 and the caller restarts safely.
      */
     static HttpURLConnection openHttps(String raw, long offset) throws IOException {
+        return openHttps(raw, offset, 30000, 45000);
+    }
+
+    static HttpURLConnection openHttps(String raw, long offset, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        if (connectTimeoutMs <= 0 || readTimeoutMs <= 0) throw new IllegalArgumentException("Timeouts must be positive");
         String current = raw;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!UpdateLogic.isHttpsUrl(current)) throw new IOException("HTTPS required");
             URL url = new URL(current);
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(30000);
-            c.setReadTimeout(45000);
+            c.setConnectTimeout(connectTimeoutMs);
+            c.setReadTimeout(readTimeoutMs);
             c.setRequestProperty("User-Agent", "FootprintTour-Updater");
             c.setRequestProperty("Accept", "application/json, application/vnd.android.package-archive, */*");
             c.setRequestProperty("Cache-Control", "no-cache");

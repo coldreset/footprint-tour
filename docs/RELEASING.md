@@ -5,7 +5,7 @@
 ## 发布后续版本
 
 1. 增加 `AndroidManifest.xml` 或构建参数中的 `versionCode` / `versionName`，并保持正式版签名密钥不变。每次发布都必须使用比历史正式版更大的 `versionCode`。
-2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.2 相同的发布证书签名，不能换成贡献者临时生成的证书。
+2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.2.3 相同的发布证书签名，不能换成贡献者临时生成的证书。
 3. 更新仓库根目录的 `update.json`：
    - `versionCode`：新的整数版本号；
    - `versionName`：与 APK 一致；
@@ -20,12 +20,12 @@
 
    ```json
    {
-     "versionCode": 9,
-     "versionName": "2.2.3",
-     "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.3/FootprintTour-v2.2.3.apk",
-     "apkMirrors": [
-       "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.3/dist/FootprintTour-v2.2.3.apk",
-       "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.3/dist/FootprintTour-v2.2.3.apk"
+      "versionCode": 10,
+      "versionName": "2.2.4",
+      "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.4/FootprintTour-v2.2.4.apk",
+      "apkMirrors": [
+        "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.4/dist/FootprintTour-v2.2.4.apk",
+        "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.4/dist/FootprintTour-v2.2.4.apk"
      ],
      "sha256": "<64-char lowercase sha256>",
      "size": 0,
@@ -38,5 +38,7 @@
 5. 确认 `update.json` 的版本号高于所有已发布正式版，并确认 `latest/download/update.json` 返回的是新清单。`latest` 地址只指向 GitHub 判定的最新正式 Release；否则应用只会显示「已是最新版本」。
 6. 在 Android 真机上走一遍：检查更新 → 用户确认 → 下载与校验 → 系统安装界面 → 覆盖升级后数据仍保留。发布前同时从公开地址下载 APK 和 `SHA256SUMS.txt`，复核大小、哈希、签名证书与版本号。
 7. `v2.2.1` 及更早版本的更新器不支持续传和 `apkMirrors`。跨越这一代时说明需要手动覆盖安装一次；从 `v2.2.2` 起可验证断网后恢复、单线路失败时续传成功。
+
+检查更新使用独立的短超时：自动检查 10 秒、手动检查 20 秒，超时后恢复按钮并提示，迟到的网络回调不得再修改界面。下载经用户确认后可以使用较长的传输等待与重试；发版后不要仅凭编译通过就声称真机更新流程验证完成，仍应按第 6 步实际测试。
 
 源码归档与校验值应在提交和 tag 定稿后生成，确保源码包、仓库和 Release 附件一致。品牌图由 `tools/render_brand_assets.py` 生成；它只影响项目文档，不是应用更新的一部分。

@@ -89,6 +89,10 @@ public class MainActivity extends Activity {
     private static final int STYLE_OUTLINE = 1;
     private static final int CHIP_TEAL = 0;
     private static final int CHIP_GRAY = 1;
+    private static final int UPDATE_IDLE = 0;
+    private static final int UPDATE_CHECKING = 1;
+    private static final int UPDATE_DOWNLOADING = 2;
+    private static final int UPDATE_VERIFYING = 3;
 
     private SharedPreferences prefs;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -188,26 +192,27 @@ public class MainActivity extends Activity {
         updateManager = new UpdateManager(this, new UpdateManager.Callback() {
             @Override
             public void onProgress(String message, int percent) {
-                setUpdatingUi(true);
+                int state = percent == -1 ? UPDATE_CHECKING : (percent < 0 ? UPDATE_VERIFYING : UPDATE_DOWNLOADING);
+                setUpdateButtonState(state);
                 setUpdateStatus(message, false);
             }
 
             @Override
             public void onUpdateFound(UpdateInfo info) {
-                setUpdatingUi(false);
+                setUpdateButtonState(UPDATE_IDLE);
                 setUpdateStatus(t("发现新版本 v" + info.versionName + "。", "Version " + info.versionName + " is available."), false);
                 showUpdateDialog(info);
             }
 
             @Override
             public void onIdle(String message) {
-                setUpdatingUi(false);
+                setUpdateButtonState(UPDATE_IDLE);
                 setUpdateStatus(message, false);
             }
 
             @Override
             public void onError(String message) {
-                setUpdatingUi(false);
+                setUpdateButtonState(UPDATE_IDLE);
                 setUpdateStatus(message, true);
             }
         });
@@ -302,7 +307,7 @@ public class MainActivity extends Activity {
         uiHandler.removeCallbacks(uiTicker);
         uiHandler.post(uiTicker);
         maybeAskRuntimePermissions();
-        if (updateManager != null) updateManager.checkForUpdates();
+        if (updateManager != null) updateManager.checkForUpdatesInBackground();
     }
 
     @Override
@@ -683,10 +688,18 @@ public class MainActivity extends Activity {
         updateStatus.setTextColor(error ? COLOR_ERROR : COLOR_MUTED);
     }
 
-    private void setUpdatingUi(boolean updating) {
+    private void setUpdateButtonState(int state) {
         if (updateBtn == null) return;
-        updateBtn.setEnabled(!updating);
-        updateBtn.setText(updating ? t("正在更新…", "Updating…") : t("检查更新", "Check for updates"));
+        updateBtn.setEnabled(state == UPDATE_IDLE);
+        if (state == UPDATE_CHECKING) {
+            updateBtn.setText(t("正在检查…", "Checking…"));
+        } else if (state == UPDATE_DOWNLOADING) {
+            updateBtn.setText(t("正在下载…", "Downloading…"));
+        } else if (state == UPDATE_VERIFYING) {
+            updateBtn.setText(t("正在校验…", "Verifying…"));
+        } else {
+            updateBtn.setText(t("检查更新", "Check for updates"));
+        }
     }
 
     private void showUpdateDialog(final UpdateInfo info) {
@@ -732,8 +745,8 @@ public class MainActivity extends Activity {
         card.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
         card.addView(text(t("保持最新版本", "Stay up to date"), 20f, COLOR_INK, true), topLp(dp(5)));
         card.addView(text(t("当前版本 v" + installedVersionName(), "Installed version v" + installedVersionName()), 14f, COLOR_MUTED, false), topLp(dp(6)));
-        updateStatus = text(t("启动时自动检查；仅在检查更新和下载经你确认的安装包时联网。",
-                "Checked at startup. Network access is used only to check for updates and download an update you approve."), 13f, COLOR_MUTED, false);
+        updateStatus = text(t("启动时自动检查一次（超时会自动结束，不影响离线使用）；仅在检查更新和下载经你确认的安装包时联网。",
+                "One automatic check at startup; it stops on timeout and never affects offline use. Network access is used only to check for updates and download an update you approve."), 13f, COLOR_MUTED, false);
         updateStatus.setLineSpacing(dp(2), 1.15f);
         card.addView(updateStatus, topLp(dp(6)));
         updateBtn = button(t("检查更新", "Check for updates"), STYLE_OUTLINE);
