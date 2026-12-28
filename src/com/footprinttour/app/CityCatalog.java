@@ -74,6 +74,7 @@ public final class CityCatalog {
         ArrayList<City> listZh = new ArrayList<>(34000);
         int[] counts = new int[REGION_COUNT];
         int[] countsZh = new int[REGION_COUNT];
+        boolean[] legacyRestored = new boolean[LegacyCities.count()];
         BufferedReader br = new BufferedReader(new InputStreamReader(
                 cityInput, StandardCharsets.UTF_8));
         try {
@@ -96,6 +97,7 @@ public final class CityCatalog {
                 } catch (NumberFormatException badRow) {
                     continue;
                 }
+                LegacyCities.restoreFirst(city, legacyRestored);
                 list.add(city);
                 if (city.hasChineseName()) listZh.add(city);
             }

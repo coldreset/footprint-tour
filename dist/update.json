@@ -1,13 +1,13 @@
 {
-  "versionCode": 10,
-  "versionName": "2.2.4",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.4/FootprintTour-v2.2.4.apk",
+  "versionCode": 11,
+  "versionName": "2.2.5",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.5/FootprintTour-v2.2.5.apk",
   "apkMirrors": [
-    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.4/dist/FootprintTour-v2.2.4.apk",
-    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.4/dist/FootprintTour-v2.2.4.apk"
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.5/dist/FootprintTour-v2.2.5.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.5/dist/FootprintTour-v2.2.5.apk"
   ],
-  "sha256": "a9ac1f0e823bd17f708ed26d62712564af8541c9f07fe804d81869c8fa07fe83",
-  "size": 6353678,
+  "sha256": "6a53445d22aa38efb585259116410c6b2793344d1d9a7e6dc483dd7a056e6c80",
+  "size": 6357772,
   "minSdk": 26,
-  "notes": "修复系统安装阶段报 Files still open 的问题：先关闭安装会话的读写流，再提交安装。v2.2.3 及更早版本遇到此错误时，请手动下载并安装 v2.2.4 一次；之后的版本可继续使用应用内更新。保留状态显示、超时恢复、断点续传、自动重试和备用线路。"
+  "notes": "恢复默认顺路优先：从最近的真实定位出发，每次前往剩余地点中最近的一站（最多 256 站，可关闭）；还原早期精选 64 个中国城市的中心点坐标，例如北京、上海、海口，并保留西双版纳与允景洪的名称搜索。保留 2.2.4 的安装提交修复、双语界面、位置优先的简洁布局和断点续传更新器。v2.2.3 及更早版本请先手动安装一次本版。"
 }

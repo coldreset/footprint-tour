@@ -17,6 +17,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.location.Location;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -62,6 +64,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "tour_prefs_v2";
     private static final String KEY_DWELL = "dwell_seconds";
     private static final String KEY_ROOT = "root_system";
+    private static final String KEY_SMART_ROUTE = "smart_route";
     private static final String KEY_ASKED_PERM = "asked_permissions_v2";
     private static final int REQUEST_PERMISSIONS = 100;
     /** Keep the browsable list compact so it never pushes the tour controls several screens away. */
@@ -109,6 +112,8 @@ public class MainActivity extends Activity {
     private final LinkedHashSet<Integer> pickOrder = new LinkedHashSet<>();
     private int dwellSec = 20;
     private boolean useRootMode = false;
+    /** 默认延续早期版本：从最近位置出发，每次去最近的下一站。 */
+    private boolean smartRoute = true;
     private int region = CityCatalog.REGION_ALL;
     private String selectedCountry = "";
     private String query = "";
@@ -128,6 +133,8 @@ public class MainActivity extends Activity {
     private boolean syncingDwellInput = false;
     private TextView dwellValue, statusMain, statusSub, errorText, permissionText;
     private CheckBox rootCheck;
+    private CheckBox smartRouteCheck;
+    private List<Integer> routeOrderCache;
     private ProgressBar progressBar;
     private Button startBtn, pauseBtn, stopBtn;
     private ArrayList<String> countryCodesFiltered = new ArrayList<>();
@@ -227,6 +234,7 @@ public class MainActivity extends Activity {
         askedRuntimePermissions = prefs.getBoolean(KEY_ASKED_PERM, false);
         dwellSec = TourMath.clampDwellSeconds(prefs.getInt(KEY_DWELL, 20));
         useRootMode = prefs.getBoolean(KEY_ROOT, false);
+        smartRoute = prefs.getBoolean(KEY_SMART_ROUTE, true);
         // 兼容早期安装留下的偏好：保留用户调过的停留时间与系统级写入开关。
         SharedPreferences legacy = getSharedPreferences("tour_prefs", Context.MODE_PRIVATE);
         if (!prefs.contains(KEY_DWELL) && legacy.contains("dwell")) {
@@ -236,6 +244,10 @@ public class MainActivity extends Activity {
         if (!prefs.contains(KEY_ROOT) && legacy.contains("root")) {
             useRootMode = legacy.getBoolean("root", false);
             prefs.edit().putBoolean(KEY_ROOT, useRootMode).apply();
+        }
+        if (!prefs.contains(KEY_SMART_ROUTE) && legacy.contains("sort")) {
+            smartRoute = legacy.getBoolean("sort", true);
+            prefs.edit().putBoolean(KEY_SMART_ROUTE, smartRoute).apply();
         }
         getWindow().setStatusBarColor(0xFF0B3B36);
         getWindow().setNavigationBarColor(COLOR_BG);
@@ -627,6 +639,7 @@ public class MainActivity extends Activity {
                     selected.clear(id);
                     pickOrder.remove(id);
                 }
+                invalidateRouteOrder();
                 updateSelectionUi();
             });
             listContainer.addView(box, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -862,8 +875,24 @@ public class MainActivity extends Activity {
         }
         updateDwellPresetUi();
 
-        TextView hint = text(t("直接输入 3–3600 秒，或点 − / + 每次调 10 秒；也可以点下方快捷时长一键选择。路线按勾选先后出发；每一站多停留一会儿，通常比匆匆切过更容易被地图识别。",
-                "Enter 3–3600 seconds, or use − / + to change it by 10 seconds. The quick presets below set a longer stop in one tap. The route follows the order in which you selected places. Staying longer at each stop usually gives a map more time to register it than passing through in a hurry."), 12f, COLOR_MUTED, false);
+        smartRouteCheck = new CheckBox(this);
+        smartRouteCheck.setText(t("顺路优先：从当前位置就近出发（最多 256 站）", "Smart route: nearest next stop from your current location (up to 256)"));
+        smartRouteCheck.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        smartRouteCheck.setTextColor(COLOR_INK);
+        smartRouteCheck.setButtonTintList(ColorStateList.valueOf(COLOR_TEAL));
+        smartRouteCheck.setChecked(smartRoute);
+        smartRouteCheck.setPadding(0, dp(4), 0, dp(4));
+        smartRouteCheck.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (isBusy()) return;
+            smartRoute = isChecked;
+            prefs.edit().putBoolean(KEY_SMART_ROUTE, isChecked).apply();
+            invalidateRouteOrder();
+            updateSelectionUi();
+        });
+        card.addView(smartRouteCheck, topLp(dp(10)));
+
+        TextView hint = text(t("直接输入 3–3600 秒，或点 − / + 每次调 10 秒；也可以点快捷时长一键选择。默认按最近邻串成顺路路线；取消勾选则按勾选先后出发。原有 64 个精选城市沿用早期中心点，其余地点使用全球坐标。每一站多留一会儿，通常比匆匆切过更容易被地图识别。",
+                "Enter 3–3600 seconds, or use − / + to change it by 10 seconds; the quick presets set a longer stop in one tap. By default places are linked nearest-first from your last known position; clear the checkbox to follow pick order. The original 64 curated Chinese cities keep their earlier centre points; other places use global coordinates. Staying longer usually gives a map more time to register a stop than passing through in a hurry."), 12f, COLOR_MUTED, false);
         hint.setLineSpacing(dp(2), 1.12f);
         card.addView(hint, topLp(dp(10)));
 
@@ -1037,6 +1066,7 @@ public class MainActivity extends Activity {
         if (isBusy()) return;
         for (int id : visible) selected.set(id);
         for (int id : visible) pickOrder.add(id);
+        invalidateRouteOrder();
         refreshPage();
         updateSelectionUi();
     }
@@ -1045,6 +1075,7 @@ public class MainActivity extends Activity {
         if (isBusy()) return;
         for (int id : visible) selected.clear(id);
         for (int id : visible) pickOrder.remove(id);
+        invalidateRouteOrder();
         refreshPage();
         updateSelectionUi();
     }
@@ -1053,6 +1084,7 @@ public class MainActivity extends Activity {
         if (isBusy()) return;
         selected.clear();
         pickOrder.clear();
+        invalidateRouteOrder();
         refreshPage();
         updateSelectionUi();
     }
@@ -1081,15 +1113,69 @@ public class MainActivity extends Activity {
     private String routePreview() {
         City[] all = CityCatalog.getVisibleCities();
         StringBuilder out = new StringBuilder();
+        List<Integer> route = departureOrder();
         int shown = 0;
-        for (Integer id : pickOrder) {
+        for (Integer id : route) {
             if (shown == 4) break;
             if (shown > 0) out.append(" → ");
             out.append(all[id].name());
             shown++;
         }
-        if (pickOrder.size() > shown) out.append(" → …");
+        if (route.size() > shown) out.append(" → …");
         return out.toString();
+    }
+
+    private void invalidateRouteOrder() {
+        routeOrderCache = null;
+    }
+
+    /**
+     * 是否顺路优先只决定访问次序，不改变选中的地点。大量地点或关闭开关时保持勾选顺序。
+     * 起点取 24 小时内最近的真实定位；没有可用定位时从第一个勾选地点出发。
+     */
+    private List<Integer> departureOrder() {
+        if (routeOrderCache != null) return routeOrderCache;
+        City[] all = CityCatalog.getVisibleCities();
+        if (!smartRoute || pickOrder.size() <= 1 || pickOrder.size() > RouteOptimizer.MAX_SMART_STOPS) {
+            routeOrderCache = new ArrayList<>(pickOrder);
+            return routeOrderCache;
+        }
+        City first = all[pickOrder.iterator().next()];
+        double startLat = first.lat;
+        double startLng = first.lng;
+        Location last = newestKnownLocation();
+        if (last != null) {
+            startLat = last.getLatitude();
+            startLng = last.getLongitude();
+        }
+        routeOrderCache = RouteOptimizer.orderByNearest(pickOrder, all, startLat, startLng);
+        return routeOrderCache;
+    }
+
+    private Location newestKnownLocation() {
+        if (!hasFineLocation() && !hasCoarseLocation()) return null;
+        try {
+            LocationManager manager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            if (manager == null) return null;
+            Location best = null;
+            for (String provider : manager.getAllProviders()) {
+                Location candidate;
+                try {
+                    candidate = manager.getLastKnownLocation(provider);
+                } catch (SecurityException | IllegalArgumentException unavailable) {
+                    continue;
+                }
+                if (candidate == null || candidate.isFromMockProvider()) continue;
+                if (best == null || candidate.getTime() > best.getTime()) best = candidate;
+            }
+            if (best != null && best.getTime() > 0
+                    && System.currentTimeMillis() - best.getTime() <= 24L * 60L * 60L * 1000L) {
+                return best;
+            }
+        } catch (RuntimeException ignored) {
+            // 某些 ROM 的位置服务在启动早期或权限受限时会抛异常，此时直接从第一站出发。
+        }
+        return null;
     }
 
     private void setDwell(int seconds) {
@@ -1232,6 +1318,7 @@ public class MainActivity extends Activity {
         for (Button b : dwellPresetButtons) if (b != null) b.setEnabled(enabled);
         for (CheckBox b : rowBoxes) if (b != null) b.setEnabled(enabled);
         if (rootCheck != null) rootCheck.setEnabled(enabled);
+        if (smartRouteCheck != null) smartRouteCheck.setEnabled(enabled);
     }
 
     private void refreshStartButton() {
@@ -1325,7 +1412,7 @@ public class MainActivity extends Activity {
                 new FileOutputStream(file, false), StandardCharsets.UTF_8), 1 << 16);
         City[] all = CityCatalog.getVisibleCities();
         try {
-            for (Integer id : pickOrder) {
+            for (Integer id : departureOrder()) {
                 City c = all[id];
                 String name = c.name().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
                 writer.write(Double.toString(c.lat));

@@ -1,2 +1,2 @@
-a9ac1f0e823bd17f708ed26d62712564af8541c9f07fe804d81869c8fa07fe83  FootprintTour-v2.2.4.apk
-4f0035a26355d02196fac383080a25e835a3fcd3a91ca2d0768515237f36cd59  FootprintTour-v2.2.4-source.zip
+6a53445d22aa38efb585259116410c6b2793344d1d9a7e6dc483dd7a056e6c80  FootprintTour-v2.2.5.apk
+5efb3a444acae3e9dfa795fc0ad6bace32a99d32aad2ba8a596ae9b3c1b67938  FootprintTour-v2.2.5-source.zip
