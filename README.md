@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-<a href="https://github.com/coldreset/footprint-tour/releases/download/v2.3.1/FootprintTour-v2.3.1.apk">
+<a href="https://github.com/coldreset/footprint-tour/releases/download/v2.3.2/FootprintTour-v2.3.2.apk">
     <img src="docs/assets/button-download.png" height="50" alt="下载 Android 版">
   </a>
   &nbsp;&nbsp;
@@ -85,20 +85,20 @@ Footprint Tour（足迹巡游）是一款面向 Android 的本地模拟定位工
 
 | 文件 | 说明 |
 | --- | --- |
-| [FootprintTour-v2.3.1.apk](dist/FootprintTour-v2.3.1.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
-| [FootprintTour-v2.3.1-source.zip](dist/FootprintTour-v2.3.1-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
+| [FootprintTour-v2.3.2.apk](dist/FootprintTour-v2.3.2.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
+| [FootprintTour-v2.3.2-source.zip](dist/FootprintTour-v2.3.2-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
 | [SHA256SUMS.txt](dist/SHA256SUMS.txt) | APK 与源码包的 SHA-256 校验值 |
-| [update.json](update.json) | 应用内更新清单（与 `v2.3.1` Release 中的同名附件一致） |
+| [update.json](update.json) | 应用内更新清单（与 `v2.3.2` Release 中的同名附件一致） |
 
 也可从 [GitHub Releases](https://github.com/coldreset/footprint-tour/releases/latest) 下载附件。把 APK 传到手机后点击安装，按系统提示允许该来源安装应用即可。下载后可在对应 Release 的 `SHA256SUMS.txt` 附件中核对校验值，或使用 Android SDK 的 `apksigner` 检查安装包签名：
 
 ```powershell
-apksigner verify --print-certs FootprintTour-v2.3.1.apk
+apksigner verify --print-certs FootprintTour-v2.3.2.apk
 ```
 
 请只安装来自本项目 Release 的安装包。
 
-> 从 v2.2.3 及更早版本升级：请先手动下载并安装一次 v2.3.1（仍使用同一把发布签名证书，可直接覆盖）。v2.2.3 及更早版本的安装提交存在 `Files still open` 错误，无法完成应用内安装；该修复自 v2.2.4 起保留。v2.2.4、v2.2.5 和 v2.3.0 可直接在应用内检查并更新到 v2.3.1。
+> 从 v2.2.3 及更早版本升级：请先手动下载并安装一次 v2.3.2（仍使用同一把发布签名证书，可直接覆盖）。v2.2.3 及更早版本的安装提交存在 `Files still open` 错误，无法完成应用内安装；该修复自 v2.2.4 起保留。v2.2.4、v2.2.5、v2.3.0 和 v2.3.1 可直接在应用内检查并更新到 v2.3.2。
 
 ## 快速上手
 
@@ -109,9 +109,9 @@ apksigner verify --print-certs FootprintTour-v2.3.1.apk
 5. **圈定范围** — 按大洲、国家/地区筛选，或直接搜索城市名，勾选想加入路线的地方。列表每页最多 8 条，短小紧凑；第一次建议只选 2～3 个城市试跑。
 6. **确认并开始** — 在「03 行程预览」核对已选数量、出发顺序和预计总时长，再点底部「开始巡游」。然后切到需要读取位置的地图或导航 App，保持它在**前台**并授予精确位置权限，等待重新定位。
 7. **按需调整高级选项** — 在「巡游行为」中设置出发缓冲、结束方式和是否匀速途中；需要长期路线时保存方案或为单站设停留。只想快速试跑时保持默认即可。
-8. **随时掌控** — 到时间自动切下一站；可从页面或通知暂停、继续、下一站、重播或停止还原。正常完成、手动停止或发生错误时会清理本应用创建的测试定位提供者；异常销毁时也会尽力交还定位，但系统级写入的设备请按上文检查真实定位是否恢复。
+8. **随时掌控** — 到时间自动切下一站；可从页面或通知暂停、继续、下一站、重播或停止还原。正常完成、手动停止或发生错误时会清理本应用创建的测试定位提供者并核对移除结果；需要排查时再生成诊断报告查看详情。系统级写入的设备请按上文检查真实定位是否恢复。
 
-巡游期间请保留通知栏中的「足迹巡游」通知，并在系统电池管理中允许本应用后台运行。按 Home 或切到其它 App 时，巡游服务会继续在后台计时。按返回关闭本应用界面、在最近任务中划掉本应用，或点巡游的停止按钮，都会停止写入并清理系统测试定位提供者；系统或厂商省电策略强制停止服务时也会触发清理钩子。若手机仍显示旧的定位使用状态，可打开系统定位设置或重启手机，以清除系统界面尚未刷新的状态。
+巡游期间请保留通知栏中的「足迹巡游」通知，并在系统电池管理中允许本应用后台运行。按 Home 或切到其它 App 时，巡游服务会继续在后台计时。在最近任务中划掉本应用时，Android 会直接停止前台服务并调用退出清理钩子；点巡游的停止按钮也会立即清理测试定位提供者。清理时会先关闭再移除每个已登记的提供者，并回读定位框架确认是否仍有模拟位置；完成或停止状态只有在没有异常时才显示「已释放」。若状态提示仍有残留或无法核验，请点「运行诊断」复制清理与生命周期详情，也可按诊断提示使用系统胶囊的「关闭模拟定位」或重启手机。不同厂商 ROM 对最近任务退出和定位状态通知的刷新方式可能不同，本项目无法仅凭桌面测试保证每台手机的系统提示立即消失。
 
 ## 两种写入模式
 
@@ -135,7 +135,7 @@ v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」�
 
 v2.3.0 新增的是巡游控制与路线规划能力，更新清单、续传、校验和安装流程沿用 v2.2.5。应用内安装仍需系统确认；本版本未改变签名证书，但不能代替真实设备上的升级验收。
 
-v2.3.1 修复关闭软件后模拟定位仍可能残留或被系统显示为正在使用的问题：清理全部已登记的测试提供者，返回关闭界面或划掉最近任务时停止服务并释放定位，正常切到后台则继续巡游；诊断报告增加 Android 定位框架回读。实时定位由导航软件跟随移动，不等于它已接受模拟定位用于打卡或足迹；若目标软件提示定位异常，本应用无法保证入账。
+v2.3.1 增加了退出清理与 Android 定位框架回读，但用户实测在最近任务中划掉应用后，系统仍可能显示模拟定位胶囊。v2.3.2 针对这个问题补强：服务声明 `stopWithTask="true"`，让系统在划掉任务时直接停止服务，并保留退出清理钩子；逐个移除已登记的测试定位提供者，记录移除异常、回读仍可见的模拟位置或无法核验的项数。完成或停止时不再无条件声称已恢复真实定位；若清理有异常，状态卡会明确提示，新的诊断报告会记录清理时间、各项计数、错误摘要以及任务移除与销毁时间。实时定位由导航软件跟随移动，不等于它已接受模拟定位用于打卡或足迹；若目标软件提示定位异常，本应用无法保证入账。
 
 1. **读取清单** — 通过 HTTPS 请求 GitHub Releases 的 `latest/download/update.json`，读取版本号、主下载地址、可选的备用线路、大小、SHA-256 与更新说明。
 2. **由你确认** — 只有 `versionCode` 大于已安装版本且设备系统满足要求时才提示；不会后台自动下载。点「下载并安装」后，若系统尚未允许本应用安装未知应用，会先打开授权页面，授权返回后继续。
@@ -159,7 +159,7 @@ v2.3.1 修复关闭软件后模拟定位仍可能残留或被系统显示为正�
 - 城市库、搜索、选城和巡游完全在本机离线处理。
 - 不读取、不写入任何地图或导航账号，不上传位置、路线或使用记录；无崩溃统计、无广告、无第三方 SDK。
 - 联网仅用于更新：检查清单访问 GitHub Releases；下载安装包按线路访问 GitHub Releases、GitHub 源站（`raw.githubusercontent.com`）或 jsDelivr CDN（`cdn.jsdelivr.net`）。全部使用 HTTPS 和系统 TLS 校验，只发送普通 HTTP 请求头（含续传所需的字节位置），不上传账号、设备标识或本地数据。
-- 本应用不附带任何签名私钥、令牌或真实账号密码。发布签名私钥由维护者在本机单独保管，不在仓库和源码包中；请自行做好备份，密钥丢失后将无法向已安装正式版的用户推送可直接覆盖的更新。
+- 本应用不附带任何签名私钥、令牌或真实账号密码。发布签名私钥由维护者在本机保管，并已制作单独的离线加密备份；私钥和备份口令都不在仓库、源码包或 Release 附件中。密钥丢失后将无法向已安装正式版的用户推送可直接覆盖的更新。
 - 命名方案、每站停留、行为设置保存在本机应用私有空间；诊断报告默认不显示，仅在您主动点「运行诊断」时生成，也只有您点复制或分享时才会导出，含当前路线前几站名称、状态、版本，以及本应用模拟坐标和 Android 框架回读的位置与模拟标记，应用不会自动上传。
 
 ## 界面里有什么
@@ -194,6 +194,7 @@ footprint-tour/
 │  ├─ TourMath.java                 搜索、时长与数字格式化
 │  ├─ AppLocale.java                跟随系统语言的界面与区域名称
 │  ├─ LocationEcho.java             纯 JVM：比较注入坐标、回读坐标与时间戳，判断框架是否回显本次定位
+│  ├─ MockProviderCleanup.java      纯 JVM：逐项移除测试定位提供者并归类异常、可见残留或无法核验
 │  ├─ City.java                     城市记录模型
 │  ├─ UpdateManager.java            HTTPS 清单与限时检查、下载、哈希、签名校验与系统安装会话
 │  ├─ ResumableDownload.java        纯 JVM 的断点续传、退避重试与多线路下载
@@ -218,6 +219,7 @@ footprint-tour/
 │  ├─ TourPlanCodecTest.java        方案编解码、损坏容错与边界测试（37 项断言）
 │  ├─ SearchCompatibilityTest.java  全拼、首字母与旧称搜索回归（13 项断言）
 │  ├─ LocationEchoTest.java         框架回读坐标、时间和模拟标记判定（10 项断言）
+│  ├─ MockProviderCleanupTest.java   移除或禁用失败、回读仍见模拟位置、探针异常等清理回归（18 项断言）
 │  ├─ CatalogAssetTest.java         读取真实 TSV 的城市库回归测试（1,591,655 项断言）
 │  └─ （以上均可在桌面 JVM 运行；未替代 Android 真机测试）
 ├─ tools/
@@ -241,10 +243,10 @@ $env:ANDROID_HOME = 'C:\path\to\android-sdk'
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\build.ps1 `
   -AndroidSdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME `
--VersionName 2.3.1 -VersionCode 15
+-VersionName 2.3.2 -VersionCode 16
 ```
 
-- 脚本默认版本为 `2.3.1 (15)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
+- 脚本默认版本为 `2.3.2 (16)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
 - `FT_KEYSTORE_PASS` 必填；签名工具通过 `env:` 语法直接读取环境变量。只有私钥口令与密钥库口令不同才需设置 `FT_KEY_PASS`；可用 `FT_KEY_ALIAS` 覆盖别名（默认 `footprinttour`）。
 - `build/footprint-tour.jks` 是本地生成或持有的签名密钥库，**不会进入 Git 仓库或源码包**。首次构建且文件不存在时，脚本会生成一把新的本地开发证书。贡献者自签的 APK 与正式版签名证书不同，不能作为正式版的覆盖更新安装。
 - `tools/build_assets.py` 用于从 GeoNames 原始数据重建城市库，需要额外的数据源与依赖；只改界面或逻辑时直接使用仓库内已有 TSV 即可。
@@ -261,7 +263,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
     footprint-tour\tests\ResumableDownloadTest.java footprint-tour\tests\PackageInstallFlowTest.java `
     footprint-tour\tests\LegacyCompatibilityTest.java footprint-tour\tests\TravelPathTest.java `
     footprint-tour\tests\TourPlanCodecTest.java footprint-tour\tests\SearchCompatibilityTest.java `
-    footprint-tour\tests\LocationEchoTest.java
+    footprint-tour\tests\LocationEchoTest.java footprint-tour\tests\MockProviderCleanupTest.java
   & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
     -cp "$tests;footprint-tour\build\classes;footprint-tour\assets" com.footprinttour.app.TourCoreTest
   & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
@@ -280,6 +282,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
     -cp "$tests;footprint-tour\build\classes" com.footprinttour.app.SearchCompatibilityTest
   & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
     -cp "$tests;footprint-tour\build\classes" com.footprinttour.app.LocationEchoTest
+  & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
+    -cp "$tests;footprint-tour\build\classes" com.footprinttour.app.MockProviderCleanupTest
   ```
 
 ## 技术规格
@@ -288,7 +292,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
 | --- | --- |
 | 平台 | Android 8.0+（API 26），targetSdk 34 |
 | 语言 | Java 8 字节码，纯 Android Framework |
-| 包名 / 版本 | `com.footprinttour.app` / `2.3.1 (15)` |
+| 包名 / 版本 | `com.footprinttour.app` / `2.3.2 (16)` |
 | 安装包签名 | APK Signature Scheme v2 + v3，RSA 2048 |
 | 网络 | 仅更新清单与安装包下载：GitHub Releases、GitHub 源站、jsDelivr CDN，全部 HTTPS |
 | 停留范围 | 3–3600 秒，默认 20 秒 |

@@ -112,6 +112,16 @@ public class TourService extends Service {
     public static volatile int speedKmh = DEFAULT_SPEED_KMH;
     public static volatile String nextName = "";
     public static volatile boolean rememberRoute = false;
+    // ---- Last exit cleanup result. These remain readable after the Service is destroyed. ----
+    public static volatile long cleanupWallMs = 0L;
+    public static volatile int cleanupOwned = 0;
+    public static volatile int cleanupRemoved = 0;
+    public static volatile int cleanupRemoveErrors = 0;
+    public static volatile int cleanupMockFixesVisible = 0;
+    public static volatile int cleanupProbeUnknown = 0;
+    public static volatile String cleanupDetail = "";
+    public static volatile long taskRemovedWallMs = 0L;
+    public static volatile long serviceDestroyedWallMs = 0L;
 
     /** Small decoder for the UI's “continue unfinished route” card. */
     public static final class ResumeInfo {
@@ -283,6 +293,15 @@ public class TourService extends Service {
         pushesOk = 0L;
         pushesFailed = 0L;
         mockProviderCount = 0;
+        cleanupWallMs = 0L;
+        cleanupOwned = 0;
+        cleanupRemoved = 0;
+        cleanupRemoveErrors = 0;
+        cleanupMockFixesVisible = 0;
+        cleanupProbeUnknown = 0;
+        cleanupDetail = "";
+        taskRemovedWallMs = 0L;
+        serviceDestroyedWallMs = 0L;
         injectedWallMs = 0L;
         injectedLat = Double.NaN;
         injectedLng = Double.NaN;
@@ -594,31 +613,67 @@ public class TourService extends Service {
     }
 
     private void cleanupAppMock() {
-        mockProviderCount = 0;
-        if (locationManager == null) return;
-        List<String> copy = new ArrayList<>(mockedProviders);
+        List<String> owned = new ArrayList<>(mockedProviders);
         mockedProviders.clear();
-        // Also try known names when our in-memory list is empty: a previous process or
-        // force-stop may have left a provider behind. Calls on ordinary providers are
-        // rejected by Android and harmlessly ignored.
+        // When our in-memory list is empty, try the known names as a recovery sweep:
+        // a previous process may have left a provider behind. Calls on ordinary system
+        // providers are rejected or ignored according to the platform implementation.
         String[] known = new String[] {
                 LocationManager.GPS_PROVIDER,
                 LocationManager.NETWORK_PROVIDER,
                 LocationManager.FUSED_PROVIDER
         };
-        for (String provider : known) {
-            if (!copy.contains(provider)) copy.add(provider);
-        }
-        for (String provider : copy) {
-            try {
-                locationManager.setTestProviderEnabled(provider, false);
-            } catch (RuntimeException ignored) {
+        if (owned.isEmpty()) {
+            // Recovery-only sweep, for example after process restart or repeated onDestroy.
+            // It is not attributed to this run's telemetry: an ordinary system provider may
+            // legitimately reject removal when we own no test provider.
+            if (locationManager != null) {
+                try {
+                    MockProviderCleanup.release(new ArrayList<>(java.util.Arrays.asList(known)),
+                            appMockControl(locationManager));
+                } catch (RuntimeException ignored) {
+                }
             }
-            try {
-                locationManager.removeTestProvider(provider);
-            } catch (RuntimeException ignored) {
-            }
+            return;
         }
+        if (locationManager == null) {
+            cleanupWallMs = System.currentTimeMillis();
+            cleanupOwned = owned.size();
+            cleanupRemoved = 0;
+            cleanupRemoveErrors = owned.size();
+            cleanupMockFixesVisible = 0;
+            cleanupProbeUnknown = 0;
+            cleanupDetail = "locationManager:unavailable";
+            mockProviderCount = owned.size();
+            clearReadback();
+            return;
+        }
+        MockProviderCleanup.Outcome outcome = MockProviderCleanup.release(owned, appMockControl(locationManager));
+        cleanupWallMs = System.currentTimeMillis();
+        cleanupOwned = outcome.owned;
+        cleanupRemoved = outcome.removed;
+        cleanupRemoveErrors = outcome.removeErrors;
+        cleanupMockFixesVisible = outcome.mockFixesVisible;
+        cleanupProbeUnknown = outcome.probeUnknown;
+        cleanupDetail = shorten(outcome.detail, 180);
+        mockProviderCount = Math.min(outcome.owned,
+                outcome.removeErrors + outcome.mockFixesVisible + outcome.probeUnknown);
+        clearReadback();
+    }
+
+    private MockProviderCleanup.Control appMockControl(final LocationManager manager) {
+        return new MockProviderCleanup.Control() {
+            @Override public void disable(String provider) {
+                manager.setTestProviderEnabled(provider, false);
+            }
+            @Override public void remove(String provider) {
+                manager.removeTestProvider(provider);
+            }
+            @Override public boolean mockFixVisible(String provider) {
+                Location last = manager.getLastKnownLocation(provider);
+                return last != null && (Build.VERSION.SDK_INT >= 31 ? last.isMock() : last.isFromMockProvider());
+            }
+        };
     }
 
     private void pushAppLocation() {
@@ -1340,6 +1395,7 @@ public class TourService extends Service {
 
     @Override
     public void onDestroy() {
+        serviceDestroyedWallMs = System.currentTimeMillis();
         handler.removeCallbacks(ticker);
         if (rootMode) scheduleRootCleanup();
         cleanupAppMock();
@@ -1372,6 +1428,7 @@ public class TourService extends Service {
     public void onTaskRemoved(Intent rootIntent) {
         // Home or switching apps keeps the task and the foreground service alive.
         // Removing this app from Recents is an explicit end: release every mock provider now.
+        taskRemovedWallMs = System.currentTimeMillis();
         if (starting || running || paused || countdown || foregroundStarted) stopTour(true);
         super.onTaskRemoved(rootIntent);
     }

@@ -1,13 +1,13 @@
 {
-  "versionCode": 15,
-  "versionName": "2.3.1",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.3.1/FootprintTour-v2.3.1.apk",
+  "versionCode": 16,
+  "versionName": "2.3.2",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.3.2/FootprintTour-v2.3.2.apk",
   "apkMirrors": [
-    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.3.1/dist/FootprintTour-v2.3.1.apk",
-    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.3.1/dist/FootprintTour-v2.3.1.apk"
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.3.2/dist/FootprintTour-v2.3.2.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.3.2/dist/FootprintTour-v2.3.2.apk"
   ],
-  "sha256": "98360cad7e31528ac53c6d64138b2c64726406ec558d03d2a5d36a706b2b897d",
-  "size": 6726411,
+  "sha256": "80cbc85424bfa8871701fb867013a5bdec05215c8b2287488c387b06302d3e24",
+  "size": 6726413,
   "minSdk": 26,
-  "notes": "修复关闭软件后模拟定位可能残留的问题：停止或退出时清理系统测试定位提供者，划掉最近任务或返回关闭界面会停止巡游，按 Home 或切换应用继续后台巡游。运行诊断仍按需从底部按钮打开，新增本应用注入后 Android 定位框架的回读坐标、时间和模拟标记，用于区分本软件写入与目标应用是否采用。保留方案保存、每站停留、顺路优先及旧版坐标兼容，并继续提供按需诊断、深色模式和匀速行驶选项。若目标导航提示定位异常，框架回读不代表其接受模拟位置用于打卡或足迹。v2.2.3 及更早版本请先手动安装一次本版。"
+  "notes": "修复退出后系统仍可能显示正在模拟定位的问题：划掉最近任务时由系统直接停止前台服务，停止或退出时逐个移除本应用创建的测试定位提供者并核验定位框架回读。若清理异常或无法核验，状态卡会明确提示，运行诊断可查看清理与生命周期详情。保留按需诊断、方案保存、每站停留、顺路优先与匀速模式；定位回读不代表第三方应用已采用，实际足迹与打卡规则仍取决于目标应用。v2.2.3 及更早版本请先手动安装一次本版。"
 }

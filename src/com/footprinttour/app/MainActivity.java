@@ -2103,9 +2103,25 @@ public class MainActivity extends Activity {
                 .append(" accuracyM=").append(String.format(Locale.US, "%.1f", TourService.readbackAccuracyM))
                 .append(" lat=").append(String.format(Locale.US, "%.6f", TourService.readbackLat))
                 .append(" lng=").append(String.format(Locale.US, "%.6f", TourService.readbackLng)).append('\n');
+        long reportNow = System.currentTimeMillis();
+        if (TourService.cleanupWallMs > 0L) {
+            out.append("cleanup ageMs=").append(Math.max(0L, reportNow - TourService.cleanupWallMs))
+                    .append(" owned=").append(TourService.cleanupOwned)
+                    .append(" removed=").append(TourService.cleanupRemoved)
+                    .append(" removeErrors=").append(TourService.cleanupRemoveErrors)
+                    .append(" mockFixesVisible=").append(TourService.cleanupMockFixesVisible)
+                    .append(" probeUnknown=").append(TourService.cleanupProbeUnknown)
+                    .append(" detail=").append(TourService.cleanupDetail.isEmpty() ? "none" : TourService.cleanupDetail).append('\n');
+        } else {
+            out.append("cleanup=none\n");
+        }
+        out.append("lifecycle taskRemovedAgeMs=")
+                .append(TourService.taskRemovedWallMs <= 0L ? -1L : Math.max(0L, reportNow - TourService.taskRemovedWallMs))
+                .append(" destroyedAgeMs=")
+                .append(TourService.serviceDestroyedWallMs <= 0L ? -1L : Math.max(0L, reportNow - TourService.serviceDestroyedWallMs)).append('\n');
         if (TourService.error != null && !TourService.error.isEmpty()) out.append("serviceError=").append(TourService.error).append('\n');
         if (localError != null && !localError.isEmpty()) out.append("localError=").append(localError).append('\n');
-        out.append("note=frameworkReadback is Android last-known for our injected provider, not proof that another app received or accepted it. Third-party registration and logcat are separate.\n");
+        out.append("note=frameworkReadback is Android last-known for our injected provider (cleared when cleanup is attempted), not proof that another app received or accepted it. cleanup reports API results and our mock-flag probe, not the vendor status chip. Third-party registration and logcat are separate.\n");
         return out.toString();
     }
 
@@ -2165,12 +2181,27 @@ public class MainActivity extends Activity {
             progressBar.setProgress(0);
         } else if (TourService.completed) {
             statusMain.setText(t("巡游完成", "Tour complete"));
-            statusSub.setText(t("已走完 " + TourMath.formatCount(TourService.total) + " 个地点，测试定位已清理，系统定位交还。",
-                    "Visited " + TourMath.formatCount(TourService.total) + " places. Test location cleared; location control returned to the system."));
+            if (cleanupNeedsAttention()) {
+                statusSub.setText(cleanupAttentionText());
+            } else if (TourService.cleanupWallMs > 0L) {
+                statusSub.setText(t("已走完 " + TourMath.formatCount(TourService.total) + " 个地点；本应用已请求释放测试定位提供者，清理检查未发现异常。",
+                        "Visited " + TourMath.formatCount(TourService.total) + " places. This app requested release of its test providers; cleanup checks found no errors."));
+            } else {
+                statusSub.setText(t("已走完 " + TourMath.formatCount(TourService.total) + " 个地点。",
+                        "Visited " + TourMath.formatCount(TourService.total) + " places."));
+            }
             progressBar.setProgress(1000);
         } else if (TourService.stopped) {
             statusMain.setText(t("已停止巡游", "Tour stopped"));
-            statusSub.setText(t("测试定位已清理，手机回到真实定位。", "Test location cleared. The phone is back to its real location."));
+            if (cleanupNeedsAttention()) {
+                statusSub.setText(cleanupAttentionText());
+            } else if (TourService.cleanupWallMs > 0L) {
+                statusSub.setText(t("已停止并请求释放本应用创建的测试定位提供者；清理检查未发现异常。",
+                        "Tour stopped and release of this app's test providers was requested; cleanup checks found no errors."));
+            } else {
+                statusSub.setText(t("已停止巡游；本应用本次未登记需要移除的测试定位提供者。",
+                        "Tour stopped; this app registered no test location providers in this run that needed removal."));
+            }
             progressBar.setProgress(0);
         } else {
             statusMain.setText(t("待出发", "Ready"));
@@ -2368,6 +2399,23 @@ public class MainActivity extends Activity {
                         "Could not open settings. Please go to System settings → Developer options manually."), Toast.LENGTH_SHORT).show();
             }
         }
+    }
+
+    private boolean cleanupNeedsAttention() {
+        return TourService.cleanupWallMs > 0L
+                && (TourService.cleanupRemoveErrors > 0 || TourService.cleanupMockFixesVisible > 0
+                || TourService.cleanupProbeUnknown > 0);
+    }
+
+    private String cleanupAttentionText() {
+        return t("巡游已停止，但定位清理需要处理：移除异常 " + TourService.cleanupRemoveErrors
+                        + " 项，仍可见模拟回读 " + TourService.cleanupMockFixesVisible + " 项，无法核验 "
+                        + TourService.cleanupProbeUnknown + " 项。请点“运行诊断报告”复制详情；也可点系统提示的“关闭模拟定位”或重启手机释放。",
+                "Tour stopped, but location cleanup needs attention: removal errors "
+                        + TourService.cleanupRemoveErrors + ", visible mock fixes "
+                        + TourService.cleanupMockFixesVisible + ", unverified "
+                        + TourService.cleanupProbeUnknown
+                        + ". Copy details from Diagnostics. You can also use the system chip's Turn off mock location action or restart the phone.");
     }
 
     private void hideKeyboard() {
