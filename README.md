@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/coldreset/footprint-tour/releases/download/v2.2.1/FootprintTour-v2.2.1.apk">
+  <a href="https://github.com/coldreset/footprint-tour/releases/download/v2.2.2/FootprintTour-v2.2.2.apk">
     <img src="docs/assets/button-download.png" height="50" alt="下载 Android 版">
   </a>
   &nbsp;&nbsp;
@@ -51,7 +51,7 @@ Footprint Tour（足迹巡游）是一款面向 Android 的本地模拟定位工
     <td align="center" width="25%">
       <img src="docs/assets/icon-update.png" width="64" alt="循环箭头更新图标"><br>
       <b>应用内更新</b><br>
-      <sub>HTTPS 获取正式版<br>校验后交给系统安装</sub>
+      <sub>断点续传 · 自动重试<br>校验后交给系统安装</sub>
     </td>
   </tr>
 </table>
@@ -79,20 +79,20 @@ Footprint Tour（足迹巡游）是一款面向 Android 的本地模拟定位工
 
 | 文件 | 说明 |
 | --- | --- |
-| [FootprintTour-v2.2.1.apk](dist/FootprintTour-v2.2.1.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
-| [FootprintTour-v2.2.1-source.zip](dist/FootprintTour-v2.2.1-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
+| [FootprintTour-v2.2.2.apk](dist/FootprintTour-v2.2.2.apk) | 安装包，Android 8.0+（API 26），targetSdk 34，v2 + v3 签名 |
+| [FootprintTour-v2.2.2-source.zip](dist/FootprintTour-v2.2.2-source.zip) | 对应源码、资源、测试、构建脚本、品牌素材与离线城市数据 |
 | [SHA256SUMS.txt](dist/SHA256SUMS.txt) | APK 与源码包的 SHA-256 校验值 |
-| [update.json](update.json) | 应用内更新清单（与 `v2.2.1` Release 中的同名附件一致） |
+| [update.json](update.json) | 应用内更新清单（与 `v2.2.2` Release 中的同名附件一致） |
 
 也可从 [GitHub Releases](https://github.com/coldreset/footprint-tour/releases/latest) 下载附件。把 APK 传到手机后点击安装，按系统提示允许该来源安装应用即可。下载后可在对应 Release 的 `SHA256SUMS.txt` 附件中核对校验值，或使用 Android SDK 的 `apksigner` 检查安装包签名：
 
 ```powershell
-apksigner verify --print-certs FootprintTour-v2.2.1.apk
+apksigner verify --print-certs FootprintTour-v2.2.2.apk
 ```
 
 请只安装来自本项目 Release 的安装包。
 
-> 从 v2.1.1 或更早版本升级：旧版本没有更新器，需要先手动安装一次 v2.2.1（与旧版使用同一把发布签名证书，可直接覆盖）。已经安装 v2.2.0 的用户可直接在应用内更新。之后的新版本同样可以在应用内检查并下载。
+> 从任何旧版本升级到 v2.2.2：请先手动下载并安装一次 v2.2.2（与旧版使用同一把发布签名证书，可直接覆盖）。v2.2.1 及更早版本的更新器不具备断点续传，遇到网络中断可能再次提示超时；安装 v2.2.2 后，后续版本才由带续传与备用线路的新更新器负责下载。
 
 ## 快速上手
 
@@ -124,11 +124,11 @@ apksigner verify --print-certs FootprintTour-v2.2.1.apk
 
 ## 应用内更新
 
-v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」卡片点「检查更新」。
+v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」卡片点「检查更新」。v2.2.2 起，安装包下载支持断点续传、自动重试与备用 HTTPS 线路。
 
-1. **读取清单** — 通过 HTTPS 请求 GitHub Releases 的 `latest/download/update.json`，读取版本号、安装包地址、大小、SHA-256 与更新说明。
+1. **读取清单** — 通过 HTTPS 请求 GitHub Releases 的 `latest/download/update.json`，读取版本号、主下载地址、可选的备用线路、大小、SHA-256 与更新说明。
 2. **由你确认** — 只有 `versionCode` 大于已安装版本且设备系统满足要求时才提示；不会后台自动下载。点「下载并安装」后，若系统尚未允许本应用安装未知应用，会先打开授权页面，授权返回后继续。
-3. **下载并校验** — 只接受 HTTPS；显示进度；校验下载大小和 SHA-256；并确认 APK 的包名、版本号、版本名与签名证书集合都和当前安装包一致。任何一步失败都会丢弃文件并提示。
+3. **下载并校验** — 只接受 HTTPS；显示进度。连接中断或临时服务错误时，更新器会在当前已下载的位置通过 `Range` 请求续传，不会清空临时文件重下；最多尝试 12 次，退避间隔从 1 秒逐次增加并封顶 8 秒，依次轮换 GitHub Release、GitHub 源站与 jsDelivr CDN 的安装包地址。遇到返回完整内容而不支持续传的线路，会安全地从头下载；遇到 404/403 等永久性错误则切换其它线路。完成后校验总大小和整包的 SHA-256；并确认 APK 的包名、版本号、版本名与签名证书集合都和当前安装包一致。任何校验失败都会丢弃文件并提示。
 4. **交给系统安装** — 通过 `PackageInstaller` 会话提交，最终必须在系统安装界面由用户确认。本应用不进行静默安装，也不申请 Root 来安装更新。
 
 更新器不携带任何登录凭据，不上传设备信息、位置或使用记录。检查更新失败不影响离线选城与巡游。
@@ -147,7 +147,7 @@ v2.2.0 起，应用启动时会自动检查更新，也可在「软件更新」�
 
 - 城市库、搜索、选城和巡游完全在本机离线处理。
 - 不读取、不写入任何地图或导航账号，不上传位置、路线或使用记录；无崩溃统计、无广告、无第三方 SDK。
-- 联网仅访问 GitHub Releases 的更新清单和安装包地址，使用系统 TLS 校验，不发送账号或设备标识。
+- 联网仅用于更新：检查清单访问 GitHub Releases；下载安装包按线路访问 GitHub Releases、GitHub 源站（`raw.githubusercontent.com`）或 jsDelivr CDN（`cdn.jsdelivr.net`）。全部使用 HTTPS 和系统 TLS 校验，只发送普通 HTTP 请求头（含续传所需的字节位置），不上传账号、设备标识或本地数据。
 - 本应用不附带任何签名私钥、令牌或真实账号密码。发布签名私钥由维护者在本机单独保管，不在仓库和源码包中；请自行做好备份，密钥丢失后将无法向已安装正式版的用户推送可直接覆盖的更新。
 
 ## 界面里有什么
@@ -176,7 +176,9 @@ footprint-tour/
 │  ├─ AppLocale.java                跟随系统语言的界面与区域名称
 │  ├─ City.java                     城市记录模型
 │  ├─ UpdateManager.java            HTTPS 清单、下载、哈希、签名校验与系统安装会话
+│  ├─ ResumableDownload.java        纯 JVM 的断点续传、退避重试与多线路下载
 │  ├─ UpdateLogic.java              纯 JVM 的 HTTPS/哈希校验
+│  ├─ UpdateHttpException.java      带 HTTP 状态码的可重试性判断
 │  ├─ UpdateInfo.java               更新清单数据模型
 │  └─ ...                           R.java 在构建时生成
 ├─ assets/
@@ -187,7 +189,8 @@ footprint-tour/
 │  └─ RELEASING.md                  维护者发版、更新清单与 Release 附件说明
 ├─ res/                             图标、颜色与字符串资源
 ├─ tests/
-│  ├─ TourCoreTest.java             纯 JVM 核心逻辑与更新校验测试（78 项断言）
+│  ├─ TourCoreTest.java             纯 JVM 核心逻辑与更新校验测试（97 项断言）
+│  ├─ ResumableDownloadTest.java    真实本地 HTTP 断流、续传、换源测试（64 项断言）
 │  └─ CatalogAssetTest.java         读取真实 TSV 的城市库回归测试（1,591,655 项断言）
 ├─ tools/
 │  ├─ build.ps1                     命令行构建：aapt2 → javac → d8 → zipalign → apksigner
@@ -210,10 +213,10 @@ $env:ANDROID_HOME = 'C:\path\to\android-sdk'
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\build.ps1 `
   -AndroidSdk $env:ANDROID_HOME -Jdk $env:JAVA_HOME `
-  -VersionName 2.2.1 -VersionCode 7
+  -VersionName 2.2.2 -VersionCode 8
 ```
 
-- 脚本默认版本为 `2.2.1 (7)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
+- 脚本默认版本为 `2.2.2 (8)`，依次编译资源、链接清单、编译 Java 8 字节码、转为 DEX、对齐、签名并运行 `apksigner verify`，输出 `dist/FootprintTour-v<版本>.apk` 与 SHA-256。
 - `FT_KEYSTORE_PASS` 必填；签名工具通过 `env:` 语法直接读取环境变量。只有私钥口令与密钥库口令不同才需设置 `FT_KEY_PASS`；可用 `FT_KEY_ALIAS` 覆盖别名（默认 `footprinttour`）。
 - `build/footprint-tour.jks` 是本地生成或持有的签名密钥库，**不会进入 Git 仓库或源码包**。首次构建且文件不存在时，脚本会生成一把新的本地开发证书。贡献者自签的 APK 与正式版签名证书不同，不能作为正式版的覆盖更新安装。
 - `tools/build_assets.py` 用于从 GeoNames 原始数据重建城市库，需要额外的数据源与依赖；只改界面或逻辑时直接使用仓库内已有 TSV 即可。
@@ -226,11 +229,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
   $tests = Join-Path $env:TEMP 'footprint-tour-tests'
   & "$env:JAVA_HOME\bin\javac.exe" -encoding UTF-8 -source 8 -target 8 -Xlint:-options `
     -cp "$env:ANDROID_HOME\platforms\android-34\android.jar;footprint-tour\build\classes" `
-    -d $tests footprint-tour\tests\TourCoreTest.java footprint-tour\tests\CatalogAssetTest.java
+    -d $tests footprint-tour\tests\TourCoreTest.java footprint-tour\tests\CatalogAssetTest.java footprint-tour\tests\ResumableDownloadTest.java
   & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
     -cp "$tests;footprint-tour\build\classes;footprint-tour\assets" com.footprinttour.app.TourCoreTest
   & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
     -cp "$tests;footprint-tour\build\classes;footprint-tour\assets" com.footprinttour.app.CatalogAssetTest
+  & "$env:JAVA_HOME\bin\java.exe" '-Dfile.encoding=UTF-8' `
+    -cp "$tests;footprint-tour\build\classes" com.footprinttour.app.ResumableDownloadTest
   ```
 
 ## 技术规格
@@ -239,9 +244,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File footprint-tour\tools\bui
 | --- | --- |
 | 平台 | Android 8.0+（API 26），targetSdk 34 |
 | 语言 | Java 8 字节码，纯 Android Framework |
-| 包名 / 版本 | `com.footprinttour.app` / `2.2.1 (7)` |
+| 包名 / 版本 | `com.footprinttour.app` / `2.2.2 (8)` |
 | 安装包签名 | APK Signature Scheme v2 + v3，RSA 2048 |
-| 网络 | 仅应用内更新访问 GitHub Releases，HTTPS |
+| 网络 | 仅更新清单与安装包下载：GitHub Releases、GitHub 源站、jsDelivr CDN，全部 HTTPS |
 | 停留范围 | 3–3600 秒，默认 20 秒 |
 | 普通模式 | 每约 0.8 秒写入一次，在目标坐标周围小范围绕行 |
 | 城市数据 | GeoNames，172,619 个地点，252 个国家/地区 |

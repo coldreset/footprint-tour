@@ -55,4 +55,37 @@ final class UpdateLogic {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
+
+    /**
+     * Reads the first byte position from an RFC 7233 Content-Range value such as
+     * "bytes 1024-4095/8192". Returns -1 for malformed, unsatisfied or non-byte ranges.
+     */
+    static long contentRangeStart(String value) {
+        if (value == null) return -1L;
+        String raw = value.trim();
+        if (raw.length() < 8 || !raw.regionMatches(true, 0, "bytes ", 0, 6)) return -1L;
+        int dash = raw.indexOf('-', 6);
+        if (dash <= 6 || dash == raw.length() - 1) return -1L;
+        String start = raw.substring(6, dash).trim();
+        for (int i = 0; i < start.length(); i++) {
+            if (start.charAt(i) < '0' || start.charAt(i) > '9') return -1L;
+        }
+        try {
+            return Long.parseLong(start);
+        } catch (NumberFormatException e) {
+            return -1L;
+        }
+    }
+
+    /** Transient HTTP failures worth retrying; authorization and missing-file errors are not. */
+    static boolean isRetryableHttpStatus(int status) {
+        return status == 408 || status == 425 || status == 429
+                || (status >= 500 && status <= 511);
+    }
+
+    /** Exponential back-off after a failed transfer attempt, capped at eight seconds. */
+    static long retryDelayMillis(int failedAttempt) {
+        int exponent = Math.min(Math.max(failedAttempt, 1) - 1, 3);
+        return 1000L << exponent;
+    }
 }

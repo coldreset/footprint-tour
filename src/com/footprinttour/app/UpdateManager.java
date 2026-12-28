@@ -11,19 +11,22 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -149,7 +152,21 @@ final class UpdateManager {
         if (size <= 0 || size > MAX_APK_BYTES) throw new IOException(t("清单的安装包大小无效", "Invalid APK size in manifest"));
         if (minSdk < 1) throw new IOException(t("清单的最低系统版本无效", "Invalid minimum SDK in manifest"));
         if (notes.length() > 1500) notes = notes.substring(0, 1500) + "…";
-        return new UpdateInfo(code, name, url, sha, size, minSdk, notes);
+        List<String> mirrors = new ArrayList<>();
+        JSONArray extra = o.optJSONArray("apkMirrors");
+        if (extra != null) {
+            if (extra.length() > 4) throw new IOException(t("清单的备用下载地址过多", "Too many mirror URLs in manifest"));
+            for (int i = 0; i < extra.length(); i++) {
+                Object rawMirror = extra.opt(i);
+                if (!(rawMirror instanceof String)) throw new IOException(t("清单的备用下载地址无效", "Invalid mirror URL in manifest"));
+                String mirror = ((String) rawMirror).trim();
+                if (mirror.length() > 2048 || !UpdateLogic.isHttpsUrl(mirror)) {
+                    throw new IOException(t("清单的备用下载地址不是 HTTPS", "Mirror URL in manifest is not HTTPS"));
+                }
+                if (!url.equals(mirror) && !mirrors.contains(mirror)) mirrors.add(mirror);
+            }
+        }
+        return new UpdateInfo(code, name, url, mirrors.toArray(new String[0]), sha, size, minSdk, notes);
     }
 
     void downloadAndInstall(final UpdateInfo info) {
@@ -159,37 +176,27 @@ final class UpdateManager {
         new Thread(() -> {
             File part = new File(activity.getCacheDir(), "updates/pending-update.apk.part");
             File apk = new File(activity.getCacheDir(), "updates/update-" + info.versionCode + ".apk");
-            HttpURLConnection connection = null;
             try {
                 File dir = part.getParentFile();
                 if (dir != null && !dir.exists() && !dir.mkdirs()) throw new IOException("Cannot create update cache");
-                if (part.exists() && !part.delete()) throw new IOException("Cannot clear old partial download");
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                connection = openHttps(info.apkUrl);
-                long done = 0L;
-                int lastPercent = -1;
-                byte[] buffer = new byte[65536];
-                try (InputStream in = connection.getInputStream();
-                     FileOutputStream out = new FileOutputStream(part)) {
-                    int n;
-                    while ((n = in.read(buffer)) != -1) {
-                        done += n;
-                        if (done > MAX_APK_BYTES || done > info.size) throw new IOException("Downloaded size exceeds manifest");
-                        out.write(buffer, 0, n);
-                        digest.update(buffer, 0, n);
-                        int percent = (int) Math.min(100L, done * 100L / info.size);
-                        if (percent != lastPercent) {
-                            lastPercent = percent;
-                            progress(t("正在下载 v" + info.versionName + "… " + percent + "%",
-                                    "Downloading v" + info.versionName + "… " + percent + "%"), percent);
-                        }
-                    }
-                    out.flush();
-                    out.getFD().sync();
-                }
-                if (done != info.size) throw new IOException(t("下载大小与清单不一致", "Downloaded size does not match manifest"));
-                String actualHash = UpdateLogic.hex(digest.digest());
-                if (!actualHash.equals(info.sha256)) {
+                String actualHash = ResumableDownload.fetch(info.downloadSources(), part, info.size,
+                        UpdateManager::openHttps, new ResumableDownload.Listener() {
+                            @Override
+                            public void onProgress(long done, long total, int percent) {
+                                if (done == total) return;
+                                progress(t("正在下载 v" + info.versionName + "… " + percent + "%（支持断点续传）",
+                                        "Downloading v" + info.versionName + "… " + percent + "% (resume supported)"), percent);
+                            }
+
+                            @Override
+                            public void onRetry(int nextAttempt, int maxAttempts, long done, long delayMillis) {
+                                int percent = (int) Math.min(99L, done * 100L / info.size);
+                                progress(t("网络波动，将从 " + percent + "% 处自动续传（第 " + nextAttempt + "/" + maxAttempts + " 次尝试）…",
+                                        "Connection interrupted. Resuming at " + percent + "% (attempt " + nextAttempt + " of " + maxAttempts + ")…"), percent);
+                            }
+                        });
+                if (part.length() != info.size) throw new IOException(t("下载大小与清单不一致", "Downloaded size does not match manifest"));
+                if (actualHash == null || !actualHash.equals(info.sha256)) {
                     throw new IOException(t("安装包 SHA-256 与清单不一致，已丢弃", "APK SHA-256 does not match manifest; download discarded"));
                 }
                 progress(t("下载完成，正在校验安装包签名…", "Download complete. Verifying APK signature…"), 99);
@@ -210,9 +217,11 @@ final class UpdateManager {
             } catch (Throwable e) {
                 if (part.exists()) part.delete();
                 if (apk.exists()) apk.delete();
-                error(t("更新下载或安装准备失败：", "Update download/install preparation failed: ") + detail(e));
-            } finally {
-                if (connection != null) connection.disconnect();
+                String reason = e instanceof SocketTimeoutException
+                        ? t("网络连接超时。已自动续传并尝试备用线路，仍未完成下载。请稍后重试，或到发布页手动下载安装包。",
+                            "The connection timed out. Automatic resume and backup routes were tried, but the download did not finish. Please try again later or download the APK manually from the release page.")
+                        : detail(e);
+                error(t("更新下载或安装准备失败：", "Update download/install preparation failed: ") + reason);
             }
         }, "update-download").start();
     }
@@ -230,19 +239,29 @@ final class UpdateManager {
     }
 
     private static HttpURLConnection openHttps(String raw) throws IOException {
+        return openHttps(raw, -1L);
+    }
+
+    /**
+     * Opens an HTTPS resource and follows redirects. For downloads, offset >= 0 asks for a
+     * byte range; an origin ignoring Range may answer 200 and the caller restarts safely.
+     */
+    static HttpURLConnection openHttps(String raw, long offset) throws IOException {
         String current = raw;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!UpdateLogic.isHttpsUrl(current)) throw new IOException("HTTPS required");
             URL url = new URL(current);
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
+            c.setConnectTimeout(30000);
+            c.setReadTimeout(45000);
             c.setRequestProperty("User-Agent", "FootprintTour-Updater");
             c.setRequestProperty("Accept", "application/json, application/vnd.android.package-archive, */*");
             c.setRequestProperty("Cache-Control", "no-cache");
+            if (offset >= 0L) c.setRequestProperty("Range", "bytes=" + offset + "-");
             int code = c.getResponseCode();
-            if (code == HttpURLConnection.HTTP_OK) return c;
+            if (code == HttpURLConnection.HTTP_OK
+                    || (offset >= 0L && code == HttpURLConnection.HTTP_PARTIAL)) return c;
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String location = c.getHeaderField("Location");
                 c.disconnect();
@@ -251,7 +270,7 @@ final class UpdateManager {
                 continue;
             }
             c.disconnect();
-            throw new IOException("HTTP " + code);
+            throw new UpdateHttpException(code);
         }
         throw new IOException("Too many redirects");
     }

@@ -1,9 +1,13 @@
 {
-  "versionCode": 7,
-  "versionName": "2.2.1",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.1/FootprintTour-v2.2.1.apk",
-  "sha256": "a7b8a232be7f739b1991fe72f8af28c14b2055b472aa5cc61c441a4ff7fb2e1e",
-  "size": 6349580,
+  "versionCode": 8,
+  "versionName": "2.2.2",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.2.2/FootprintTour-v2.2.2.apk",
+  "apkMirrors": [
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.2.2/dist/FootprintTour-v2.2.2.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.2.2/dist/FootprintTour-v2.2.2.apk"
+  ],
+  "sha256": "1414b87014896d97da56ee559eba5e6e0c334bf43537c04ad0b19fe017d16b8f",
+  "size": 6353677,
   "minSdk": 26,
-  "notes": "调整主界面：每站停留时间移到地点列表上方，并新增独立的行程预览卡片；选择全部或某个大洲后，不用再翻越长名单就能调整秒数。地点列表改为每页最多 8 条，浏览更紧凑。保留原有选城、巡游和以后的应用内更新方式。"
+  "notes": "修复应用内更新下载超时：下载中断后从已完成位置自动续传，不再从零开始；网络波动或临时服务错误时自动退避重试，并在 GitHub Release、GitHub 源站与 jsDelivr CDN 之间切换备用线路。仍会校验完整大小、SHA-256、包名、版本与签名，再由系统安装界面确认。旧版更新器没有续传，本次请手动安装 v2.2.2，之后的更新即可使用新下载器。"
 }

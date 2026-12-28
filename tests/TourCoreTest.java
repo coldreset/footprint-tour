@@ -130,6 +130,25 @@ public final class TourCoreTest {
         eq(UpdateLogic.isHttpsUrl("https:///no-host"), false, "missing host rejected");
         eq(UpdateLogic.isHttpsUrl("file:///etc/passwd"), false, "file URL rejected");
         eq(UpdateLogic.isHttpsUrl(null), false, "null URL rejected");
+        eq(UpdateLogic.contentRangeStart("bytes 1024-4095/8192"), 1024L, "Content-Range start");
+        eq(UpdateLogic.contentRangeStart("BYTES 0-99/*"), 0L, "Content-Range zero and unknown total");
+        eq(UpdateLogic.contentRangeStart("bytes */8192"), -1L, "Content-Range unsatisfied form");
+        eq(UpdateLogic.contentRangeStart("bytes -1-10/20"), -1L, "Content-Range negative start");
+        eq(UpdateLogic.contentRangeStart("items 1-2/3"), -1L, "Content-Range wrong unit");
+        eq(UpdateLogic.contentRangeStart(null), -1L, "Content-Range missing");
+        eq(UpdateLogic.isRetryableHttpStatus(408), true, "retry request timeout");
+        eq(UpdateLogic.isRetryableHttpStatus(429), true, "retry rate limit");
+        eq(UpdateLogic.isRetryableHttpStatus(500), true, "retry server error");
+        eq(UpdateLogic.isRetryableHttpStatus(502), true, "retry bad gateway");
+        eq(UpdateLogic.isRetryableHttpStatus(503), true, "retry unavailable");
+        eq(UpdateLogic.isRetryableHttpStatus(504), true, "retry gateway timeout");
+        eq(UpdateLogic.isRetryableHttpStatus(404), false, "do not retry missing asset");
+        eq(UpdateLogic.isRetryableHttpStatus(403), false, "do not hammer forbidden endpoint");
+        eq(UpdateLogic.retryDelayMillis(1), 1000L, "first retry delay");
+        eq(UpdateLogic.retryDelayMillis(2), 2000L, "second retry delay");
+        eq(UpdateLogic.retryDelayMillis(3), 4000L, "third retry delay");
+        eq(UpdateLogic.retryDelayMillis(4), 8000L, "capped retry delay");
+        eq(UpdateLogic.retryDelayMillis(99), 8000L, "retry delay stays capped");
 
         System.out.println("ALL CORE TESTS PASSED (" + checks + " checks)");
     }
