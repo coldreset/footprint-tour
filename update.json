@@ -1,13 +1,13 @@
 {
-  "versionCode": 14,
-  "versionName": "2.3.0",
-  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.3.0/FootprintTour-v2.3.0.apk",
+  "versionCode": 15,
+  "versionName": "2.3.1",
+  "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.3.1/FootprintTour-v2.3.1.apk",
   "apkMirrors": [
-    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.3.0/dist/FootprintTour-v2.3.0.apk",
-    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.3.0/dist/FootprintTour-v2.3.0.apk"
+    "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.3.1/dist/FootprintTour-v2.3.1.apk",
+    "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.3.1/dist/FootprintTour-v2.3.1.apk"
   ],
-  "sha256": "16841e934e2361dd3189d594e7e7f2ef3d8756c50be229550464e5c47f44311b",
-  "size": 6722315,
+  "sha256": "98360cad7e31528ac53c6d64138b2c64726406ec558d03d2a5d36a706b2b897d",
+  "size": 6726411,
   "minSdk": 26,
-  "notes": "运行诊断改为按需查看：主页不再常驻大段报告，只有点底部的“运行诊断”按钮才打开，报告可复制或分享。出发缓冲、单点驻留、末站保持或循环巡游、下一站与重播；最多保存 30 个本地路线方案，可倒序、手动调序并给每站单独设停留；通知快捷操作与可选的未完成路线恢复、拼音全拼及首字母搜索、常见旧称、深色模式；可选匀速途中模式使用步行 5、骑行 20、驾车 100、客机 900 km/h 的近似参考速度，按大圆距离估算，非真实出行时间或道路导航。保留顺路优先、64 个精选坐标及更新器的续传、校验与安装修复。v2.2.3 及更早版本请先手动安装一次本版；本版未经真机实测，请按需备份重要方案。"
+  "notes": "修复关闭软件后模拟定位可能残留的问题：停止或退出时清理系统测试定位提供者，划掉最近任务或返回关闭界面会停止巡游，按 Home 或切换应用继续后台巡游。运行诊断仍按需从底部按钮打开，新增本应用注入后 Android 定位框架的回读坐标、时间和模拟标记，用于区分本软件写入与目标应用是否采用。保留方案保存、每站停留、顺路优先及旧版坐标兼容，并继续提供按需诊断、深色模式和匀速行驶选项。若目标导航提示定位异常，框架回读不代表其接受模拟位置用于打卡或足迹。v2.2.3 及更早版本请先手动安装一次本版。"
 }

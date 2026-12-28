@@ -95,6 +95,18 @@ public class TourService extends Service {
     public static volatile long lastPushWallMs = 0L;
     public static volatile long pushesOk = 0L;
     public static volatile long pushesFailed = 0L;
+    public static volatile int mockProviderCount = 0;
+    public static volatile long injectedWallMs = 0L;
+    public static volatile double injectedLat = Double.NaN;
+    public static volatile double injectedLng = Double.NaN;
+    public static volatile long readbackWallMs = 0L;
+    public static volatile long readbackFixAgeMs = -1L;
+    public static volatile double readbackLat = Double.NaN;
+    public static volatile double readbackLng = Double.NaN;
+    public static volatile float readbackAccuracyM = -1.0f;
+    public static volatile String readbackProvider = "";
+    public static volatile boolean readbackMock = false;
+    public static volatile boolean readbackMatches = false;
     public static volatile int endMode = END_RESTORE;
     public static volatile int travelMode = TRAVEL_ORBIT;
     public static volatile int speedKmh = DEFAULT_SPEED_KMH;
@@ -270,6 +282,11 @@ public class TourService extends Service {
         lastPushWallMs = 0L;
         pushesOk = 0L;
         pushesFailed = 0L;
+        mockProviderCount = 0;
+        injectedWallMs = 0L;
+        injectedLat = Double.NaN;
+        injectedLng = Double.NaN;
+        clearReadback();
         index = -1;
         remainingMs = 0L;
         lastNotifiedSecond = -1;
@@ -573,12 +590,25 @@ public class TourService extends Service {
             if (last != null) throw last;
             throw new IllegalStateException(t("系统没有可用的测试定位提供者", "No usable test location provider is available"));
         }
+        mockProviderCount = mockedProviders.size();
     }
 
     private void cleanupAppMock() {
-        if (locationManager == null || mockedProviders.isEmpty()) return;
+        mockProviderCount = 0;
+        if (locationManager == null) return;
         List<String> copy = new ArrayList<>(mockedProviders);
         mockedProviders.clear();
+        // Also try known names when our in-memory list is empty: a previous process or
+        // force-stop may have left a provider behind. Calls on ordinary providers are
+        // rejected by Android and harmlessly ignored.
+        String[] known = new String[] {
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.FUSED_PROVIDER
+        };
+        for (String provider : known) {
+            if (!copy.contains(provider)) copy.add(provider);
+        }
         for (String provider : copy) {
             try {
                 locationManager.setTestProviderEnabled(provider, false);
@@ -620,7 +650,54 @@ public class TourService extends Service {
                 pushesFailed++;
             }
         }
-        if (anySuccess) lastPushWallMs = now;
+        if (anySuccess) {
+            lastPushWallMs = now;
+            injectedWallMs = now;
+            injectedLat = point[0];
+            injectedLng = point[1];
+            probeFrameworkReadback(now);
+        }
+    }
+
+    private void clearReadback() {
+        readbackWallMs = 0L;
+        readbackFixAgeMs = -1L;
+        readbackLat = Double.NaN;
+        readbackLng = Double.NaN;
+        readbackAccuracyM = -1.0f;
+        readbackProvider = "";
+        readbackMock = false;
+        readbackMatches = false;
+    }
+
+    /** Read back from Android itself; never queries another application. */
+    private void probeFrameworkReadback(long now) {
+        Location best = null;
+        String bestProvider = "";
+        for (String provider : new ArrayList<>(mockedProviders)) {
+            try {
+                Location candidate = locationManager.getLastKnownLocation(provider);
+                if (candidate != null && (best == null || candidate.getTime() >= best.getTime())) {
+                    best = candidate;
+                    bestProvider = provider;
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (best == null) {
+            clearReadback();
+            readbackWallMs = now;
+            return;
+        }
+        readbackWallMs = now;
+        readbackFixAgeMs = now - best.getTime();
+        readbackLat = best.getLatitude();
+        readbackLng = best.getLongitude();
+        readbackAccuracyM = best.hasAccuracy() ? best.getAccuracy() : -1.0f;
+        readbackProvider = bestProvider;
+        readbackMock = Build.VERSION.SDK_INT >= 31 ? best.isMock() : best.isFromMockProvider();
+        readbackMatches = LocationEcho.matches(injectedLat, injectedLng, injectedWallMs,
+                readbackLat, readbackLng, readbackWallMs, best.getTime());
     }
 
     // ---------------------------------------------------------------------
@@ -1277,13 +1354,26 @@ public class TourService extends Service {
             holdingLast = false;
             singleHold = false;
             traveling = false;
+            transitActive = false;
+            cityName = "";
+            nextName = "";
+            rootMode = false;
             remainingMs = 0L;
             transitRemainingMs = 0L;
             countdownRemainingMs = 0L;
         }
+        stopForegroundAndNotify();
         // Deliberately keep the route and checkpoint on process death: they are only a restart hint.
         // Explicit stop / completion / error already deleted them before stopSelf().
         super.onDestroy();
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // Home or switching apps keeps the task and the foreground service alive.
+        // Removing this app from Recents is an explicit end: release every mock provider now.
+        if (starting || running || paused || countdown || foregroundStarted) stopTour(true);
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override

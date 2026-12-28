@@ -538,6 +538,12 @@ public class MainActivity extends Activity {
             try { unregisterReceiver(installReceiver); } catch (RuntimeException ignored) { }
             installReceiverRegistered = false;
         }
+        if (isFinishing() && !isChangingConfigurations()) {
+            // Back/finish closes the app: the foreground tour must not keep holding mock
+            // location. Service.onDestroy releases providers and preserves a resume hint.
+            // Home, switching apps, rotation and appearance recreation do not finish here.
+            try { stopService(new Intent(this, TourService.class)); } catch (RuntimeException ignored) { }
+        }
         super.onDestroy();
     }
 
@@ -2087,9 +2093,19 @@ public class MainActivity extends Activity {
                 .append(" transitRemainingMs=").append(TourService.transitRemainingMs).append('\n');
         out.append("writes ok=").append(TourService.pushesOk).append(" failed=").append(TourService.pushesFailed)
                 .append(" lastPushAgeMs=").append(TourService.lastPushWallMs <= 0 ? -1 : System.currentTimeMillis() - TourService.lastPushWallMs).append('\n');
+        out.append("mockProviders=").append(TourService.mockProviderCount)
+                .append(" injectedLat=").append(String.format(Locale.US, "%.6f", TourService.injectedLat))
+                .append(" injectedLng=").append(String.format(Locale.US, "%.6f", TourService.injectedLng))
+                .append(" injectedAgeMs=").append(TourService.injectedWallMs <= 0 ? -1 : System.currentTimeMillis() - TourService.injectedWallMs).append('\n');
+        out.append("frameworkReadback provider=").append(TourService.readbackProvider.isEmpty() ? "none" : TourService.readbackProvider)
+                .append(" matchesLatest=").append(TourService.readbackMatches).append(" mockFlag=").append(TourService.readbackMock)
+                .append(" fixAgeMs=").append(TourService.readbackFixAgeMs)
+                .append(" accuracyM=").append(String.format(Locale.US, "%.1f", TourService.readbackAccuracyM))
+                .append(" lat=").append(String.format(Locale.US, "%.6f", TourService.readbackLat))
+                .append(" lng=").append(String.format(Locale.US, "%.6f", TourService.readbackLng)).append('\n');
         if (TourService.error != null && !TourService.error.isEmpty()) out.append("serviceError=").append(TourService.error).append('\n');
         if (localError != null && !localError.isEmpty()) out.append("localError=").append(localError).append('\n');
-        out.append("note=Mock writes, successful third-party registration and logcat are separate; this report only describes this app.\n");
+        out.append("note=frameworkReadback is Android last-known for our injected provider, not proof that another app received or accepted it. Third-party registration and logcat are separate.\n");
         return out.toString();
     }
 

@@ -5,7 +5,7 @@
 ## 发布后续版本
 
 1. 增加 `AndroidManifest.xml` 或构建参数中的 `versionCode` / `versionName`，并保持正式版签名密钥不变。每次发布都必须使用比历史正式版更大的 `versionCode`。
-2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.3.0 相同的发布证书签名，不能换成贡献者临时生成的证书。签名私钥切勿提交到仓库，应另行离线加密备份并与口令分开保管；不要把真实口令写进命令历史、脚本、文档或 Release。
+2. 本地构建 `FootprintTour-v<版本>.apk`，记录精确字节数与 SHA-256。正式版必须使用与 v2.3.1 相同的发布证书签名，不能换成贡献者临时生成的证书。签名私钥切勿提交到仓库，应另行离线加密备份并与口令分开保管；不要把真实口令写进命令历史、脚本、文档或 Release。
 3. 更新仓库根目录的 `update.json`：
    - `versionCode`：新的整数版本号；
    - `versionName`：与 APK 一致；
@@ -20,12 +20,12 @@
 
    ```json
    {
-      "versionCode": 15,
-      "versionName": "2.4.0",
-      "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.4.0/FootprintTour-v2.4.0.apk",
+      "versionCode": 16,
+      "versionName": "2.3.2",
+      "apkUrl": "https://github.com/coldreset/footprint-tour/releases/download/v2.3.2/FootprintTour-v2.3.2.apk",
       "apkMirrors": [
-        "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.4.0/dist/FootprintTour-v2.4.0.apk",
-        "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.4.0/dist/FootprintTour-v2.4.0.apk"
+        "https://raw.githubusercontent.com/coldreset/footprint-tour/v2.3.2/dist/FootprintTour-v2.3.2.apk",
+        "https://cdn.jsdelivr.net/gh/coldreset/footprint-tour@v2.3.2/dist/FootprintTour-v2.3.2.apk"
      ],
      "sha256": "<64-char lowercase sha256>",
      "size": 0,
@@ -45,4 +45,4 @@
 
 ## 巡游逻辑回归
 
-发布前在桌面 JVM 运行 `tests/` 的全部测试，并另外在 Android 真机/模拟器验证计时线程、通知动作、定位清理与配置切换：纯 JVM 测试可证明路径计算、方案编码、倒计时余量的数据约束与下载/安装流顺序，但不能代替 Android 主线程、`Handler`、系统安装界面或厂商 ROM 的实测。`tools/build_assets.py` 会重建含拼音全拼与首字母的第十列，重建后须保留 `LegacyCities` 的旧坐标兼容并重跑城市库测试。
+发布前在桌面 JVM 运行 `tests/` 的全部测试，并另外在 Android 真机/模拟器验证计时线程、通知动作、定位清理与配置切换：纯 JVM 测试可证明路径计算、方案编码、倒计时余量的数据约束、回读判定与下载/安装流顺序，但不能代替 Android 主线程、`Handler`、系统安装界面或厂商 ROM 的实测。定位发布验收还应检查：开始巡游后 Android 框架回读是否命中本次注入并带模拟标记；按 Home/切换应用时巡游保持；返回退出或划掉最近任务后服务停止、测试定位提供者消失、系统定位使用状态释放。框架回读不等于第三方 App 已采用或允许其用于打卡，目标应用的提示与业务记录需单独核对。`tools/build_assets.py` 会重建含拼音全拼与首字母的第十列，重建后须保留 `LegacyCities` 的旧坐标兼容并重跑城市库测试。
